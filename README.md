@@ -1,76 +1,137 @@
 # Evidence Consensus Registry
 
-A production-quality, standalone **GenLayer Intelligent Contract** (`gl.Contract`) implementing a reusable decentralized evidence verification primitive.
+**A reusable evidence-verification primitive for GenLayer Intelligent Contracts.**
 
-Users and downstream smart contracts submit a **claim**, **evidence URLs**, and **natural-language evaluation criteria**. GenLayer validators independently retrieve the source evidence, sanitize untrusted web content against prompt injection, evaluate the claim with structured reasoning, cross-check agreement/relevance/contradictions via `gl.vm.run_nondet(leader_fn, validator_fn)`, and commit `ACCEPTED`, `REJECTED`, or `INCONCLUSIVE` outcomes to persistent on-chain storage only after consensus succeeds.
+Evidence Consensus Registry lets an application submit a factual claim, supporting URLs, and evaluation criteria. GenLayer's non-deterministic consensus flow then has the leader and validators independently retrieve and assess the evidence. The contract compares their substantive assessments and records a consensus-backed outcome on-chain.
 
----
+It is designed for workflows where an application should not rely on one centralized reviewer or one model response to decide whether submitted evidence supports a claim.
 
-## Features
+- **Repository:** https://github.com/Prashantmegh/evidence-consensus-registry
+- **Network verified:** GenLayer Studio / `studionet` (Chain ID `61999`)
+- **Deployed contract:** `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`
+- **Deployment transaction:** `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa`
 
-- **Real Decentralized Consensus (`gl.vm.run_nondet`)**: Separates `leader_fn` execution from independent `validator_fn` verification. Validators independently fetch every URL, re-run structured evaluation, compare decision, contradictions, confidence/agreement deltas, and per-source verdicts/relevance, and audit the leader's substantive rationale.
-- **Three-State Resolution**: Supports `ACCEPTED`, `REJECTED`, and `INCONCLUSIVE` outcomes, with safe re-evaluation of `INCONCLUSIVE` claims up to a bounded retry limit and strict immutability for finalized `ACCEPTED`/`REJECTED` claims.
-- **Prompt Injection Hardening**: Strips scripts, comments, hidden Unicode zero-width/control characters, neutralizes delimiter-escaping tokens, flags suspicious injection payloads (`injection_suspected`), and isolates untrusted evidence inside explicit `<UNTRUSTED_EVIDENCE_DATA>` tags.
-- **SSRF & Input Validation**: Enforces strict length bounds, URL canonicalization, duplicate URL checks, scheme filtering (`require_https` option), credential and delimiter-character rejection, and blocking of loopback/private/link-local/cloud-metadata hosts, IPv4-mapped IPv6 addresses, and obfuscated hex/octal/short IPv4 forms.
-- **O(1) Registry Telemetry**: Maintains monotonic status counters (`pending_count`, `accepted_count`, `rejected_count`, `inconclusive_count`) in persistent storage alongside indexed `submitter_claims` and `fingerprint_to_claim_id` lookups.
-- **Fault Tolerance**: Gracefully handles HTTP 4xx/5xx/unreachable sources, corrupt binary payloads, conflicting evidence across sources, malformed LLM outputs, and duplicate claim submissions (via SHA-256 content fingerprinting).
-- **Zero-Pre-Consensus Mutation**: Both `evaluate_claim` and atomic `submit_and_evaluate_claim` perform all non-deterministic consensus checks *before* writing state changes.
+> The deployment and test results below are recorded in this repository's [Phase 2 Final Audit](FINAL_AUDIT.md). They are specific to the environments and runs described there; Bradbury and local Docker Localnet were not verified.
 
 ---
 
-## Repository Structure
+## Why this contract?
 
-```text
-evidence-consensus-registry/
-├── contracts/
-│   └── evidence_consensus_registry.py    # Standalone GenLayer Intelligent Contract
-├── tests/
-│   ├── conftest.py                       # Windows fd-0 pipe shim for gltest.direct
-│   ├── test_evidence_registry_direct.py  # 23 unit, security, & validator-rejection tests
-│   └── test_evidence_registry_integration.py # Network integration tests via gltest
-├── examples/
-│   ├── example_claims.json               # Example claims (accepted, rejected, conflict, injection)
-│   └── submit_examples.py                # CLI submission helper using genlayer_py
-├── scripts/
-│   └── deploy.py                         # Deployment & verification script using genlayer_py
-├── ARCHITECTURE.md                       # Architecture diagrams, consensus & threat model
-├── API.md                                # Contract methods, schemas, events & error reference
-├── DEPLOYMENT.md                         # GenLayer Studio, localnet & testnet guide
-└── pyproject.toml                        # Project metadata and pytest markers
-```
+Many applications need to verify off-chain facts before accepting a milestone, releasing a bounty, recording a DAO decision, or updating a registry. A single API response or centralized moderator can become a trust bottleneck.
 
----
+Evidence Consensus Registry provides a reusable on-chain interface for that problem:
 
-## Quick Start
+1. A submitter registers a claim, evidence URLs, and criteria.
+2. The leader retrieves and evaluates the evidence.
+3. Validators independently retrieve the evidence and perform their own structured evaluation.
+4. `gl.vm.run_nondet(leader_fn, validator_fn)` checks that the assessments agree on the decision and material evidence findings.
+5. Only after the consensus call succeeds does the contract mutate persistent registry state.
 
-### 1. Install Dependencies
+This is not simply an LLM response stored on-chain: independent evidence retrieval, substantive validator checks, bounded outcome states, and pre-consensus mutation protection are core to the design.
+
+## Outcomes and lifecycle
+
+| Outcome | Meaning |
+| --- | --- |
+| `PENDING` | Claim is registered and awaits evaluation. |
+| `ACCEPTED` | Evidence meets the submitted criteria. |
+| `REJECTED` | Evidence does not support the claim. |
+| `INCONCLUSIVE` | Evidence is unavailable, conflicting, or insufficient to reach a reliable decision. |
+
+An `INCONCLUSIVE` claim may be re-evaluated up to the configured attempt limit. Finalized `ACCEPTED` and `REJECTED` claims cannot be re-evaluated.
+
+## What makes the consensus meaningful?
+
+The validator does more than check whether the leader returned valid JSON. It independently fetches each evidence URL and compares substantive fields, including:
+
+- The overall decision and whether contradictions were detected.
+- Confidence and source-agreement values within configured tolerances.
+- Per-source availability, verdict, and relevance.
+- The substance of the rationale against the evidence and evaluation criteria.
+
+The contract uses `gl.vm.run_nondet(leader_fn, validator_fn)` and performs state writes only after the non-deterministic consensus call succeeds.
+
+## Security and reliability
+
+- URL validation and canonicalization, with filtering for loopback, private, link-local, metadata, IPv4-mapped IPv6, and obfuscated IP forms.
+- Evidence-content normalization and prompt-injection detection; retrieved web content is treated as untrusted data.
+- Duplicate URL and content-fingerprint checks.
+- Bounded input sizes and evaluation attempts.
+- Graceful handling of unavailable HTTP sources, malformed responses, binary content, conflicting evidence, and malformed model output.
+- Persistent indexed storage and O(1) registry status counters.
+
+These controls reduce risk; they do not make arbitrary web content inherently trustworthy or guarantee that every real-world claim can be resolved.
+
+## Example use cases
+
+- **DAO governance:** verify whether a proposal's cited evidence supports a factual premise.
+- **Bounty completion:** assess evidence submitted by a contributor before a milestone is marked complete.
+- **Grant and project milestones:** independently evaluate links, reports, and public deliverables.
+- **Public claim registries:** record a consensus-backed assessment with the evidence references and evaluation metadata.
+- **Attestations and reputation systems:** provide a reusable verification layer for downstream contracts.
+
+The registry is intentionally generic: the submitting application defines the claim and the criteria; the contract provides the evidence assessment and consensus-backed outcome.
+
+## Quick start
+
+### Install
+
+Python 3.12+ is recommended.
 
 ```bash
 pip install "genlayer-py>=0.19.2" "genlayer-test>=0.30.2" pytest cloudpickle flake8
 ```
 
-### 2. Run Unit & Consensus Verification Tests (Direct Mode)
-
-Runs fast in-memory tests against the pinned `py-genlayer` runtime (`gltest.direct`), including `cloudpickle` serialization checks (`check_pickling = True`) and independent `validator_fn` rejection scenarios:
+### Run direct tests
 
 ```bash
 python -m pytest -m "not integration" -v -W error::RuntimeWarning
 ```
 
-### 3. Run Live Studio Integration Tests
+The audited direct suite contains 23 tests covering contract behavior, input validation, SSRF defenses, prompt-injection handling, malformed evidence/model responses, and validator rejection scenarios.
+
+### Run Studio integration tests
 
 ```bash
 python -m pytest tests/test_evidence_registry_integration.py --network studionet -v
 ```
 
-### 4. Deploy & Verify on GenLayer Studio / Testnet
+The audit records 3/3 integration tests passing on `studionet`. These tests exercise deployment and evaluation, unavailable evidence, conflicting evidence, and prompt-injection scenarios.
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for full instructions covering GenLayer Studio UI, GenLayer CLI (`genlayer deploy`), `scripts/deploy.py`, and `gltest` network integration tests, and [FINAL_AUDIT.md](FINAL_AUDIT.md) for the Phase 2 audit report.
+### Deploy
 
----
+See [DEPLOYMENT.md](DEPLOYMENT.md) for Studio UI, CLI, and Python SDK deployment instructions. The audited live deployment is on `studionet`; deployment to Bradbury was blocked by DNS resolution in the audit environment, and local Docker Localnet tooling was unavailable.
+
+## Repository guide
+
+```text
+contracts/evidence_consensus_registry.py       # Intelligent Contract
+tests/test_evidence_registry_direct.py         # Direct-mode unit/security/validator tests
+tests/test_evidence_registry_integration.py    # Network integration tests
+examples/example_claims.json                   # Example claim scenarios
+examples/submit_examples.py                    # Example submission CLI
+scripts/deploy.py                              # Deployment and post-deploy verification
+ARCHITECTURE.md                                # Architecture, consensus flow, threat model
+API.md                                         # Public API, schemas, events, outcomes
+DEPLOYMENT.md                                  # Deployment and verification guide
+FINAL_AUDIT.md                                 # Detailed audit results and limitations
+SUBMISSION.md                                  # Reviewer-ready project summary
+```
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — System architecture, Mermaid consensus sequence & state diagrams, storage model, and threat model.
-- [API.md](API.md) — Complete public/view method signatures, data models, events, and outcome semantics.
-- [DEPLOYMENT.md](DEPLOYMENT.md) — Step-by-step deployment and verification instructions for Studio, localnet, and testnet.
+- [Architecture and threat model](ARCHITECTURE.md)
+- [Contract API reference](API.md)
+- [Deployment and verification](DEPLOYMENT.md)
+- [Phase 2 final audit](FINAL_AUDIT.md)
+- [Submission summary](SUBMISSION.md)
+
+## Current verification scope
+
+According to [FINAL_AUDIT.md](FINAL_AUDIT.md):
+
+- 23/23 direct tests passed with cloudpickle serialization verification enabled.
+- 3/3 GenLayer Studio `studionet` integration tests passed.
+- flake8, Python bytecode compilation, and the documented mypy checks passed.
+- Bradbury testnet deployment and local Docker Localnet / `genvm-lint` checks remain unverified for the reasons documented in the audit.
+
