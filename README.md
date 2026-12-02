@@ -89,7 +89,7 @@ pip install "genlayer-py>=0.19.2" "genlayer-test>=0.30.2" pytest cloudpickle fla
 python -m pytest -m "not integration" -v -W error::RuntimeWarning
 ```
 
-The audited direct suite contains 23 tests covering contract behavior, input validation, SSRF defenses, prompt-injection handling, malformed evidence/model responses, and validator rejection scenarios.
+The audited direct suite contains 25 tests covering contract behavior, input validation, SSRF defenses, prompt-injection handling, malformed evidence/model responses, deterministic contradiction overrides, and validator rejection scenarios.
 
 ### Run Studio integration tests
 
@@ -97,7 +97,7 @@ The audited direct suite contains 23 tests covering contract behavior, input val
 python -m pytest tests/test_evidence_registry_integration.py --network studionet -v
 ```
 
-The audit records 3/3 integration tests passing on `studionet`. These tests exercise deployment and evaluation, unavailable evidence, conflicting evidence, and prompt-injection scenarios.
+The Phase 2 baseline recorded 3/3 integration tests passing on `studionet`. In the latest `d675bca` re-verification run (`2026-12-02`), 2/3 passed (`test_deploy_register_and_evaluate_on_network`, `test_unavailable_url_resolves_inconclusive_on_network`, and conflicting-evidence Part 1), while Part 2 failed on-chain consensus (`MAJORITY_DISAGREE`) across heterogeneous validator LLMs evaluating synthetic `httpbin.org/base64` prompt-injected evidence. These tests exercise deployment and evaluation, unavailable evidence, conflicting evidence, and prompt-injection scenarios.
 
 ### Deploy
 
@@ -131,8 +131,8 @@ SUBMISSION.md                                  # Reviewer-ready project summary
 
 According to [FINAL_AUDIT.md](FINAL_AUDIT.md):
 
-- 23/23 direct tests passed with cloudpickle serialization verification enabled.
-- 3/3 GenLayer Studio `studionet` integration tests passed.
+- 25/25 direct tests passed with cloudpickle serialization verification enabled.
+- GenLayer Studio `studionet` integration tests: Phase 2 baseline recorded 3/3 passed; latest `d675bca` re-verification passed 2/3 (`1 failed` in Part 2 due to cross-model `MAJORITY_DISAGREE` on synthetic `httpbin.org/base64` prompt-injected evidence).
 - flake8, Python bytecode compilation, and the documented mypy checks passed.
 - Bradbury testnet deployment and local Docker Localnet / `genvm-lint` checks remain unverified for the reasons documented in the audit.
 

@@ -33,8 +33,8 @@ The Phase 2 audit records:
 - Live deployment on GenLayer Studio `studionet` (Chain ID `61999`).
 - Deployed contract: `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`
 - Deployment transaction: `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa`
-- 23/23 direct tests passed, including security and validator-rejection scenarios.
-- 3/3 network integration tests passed on `studionet`.
+- 25/25 direct tests passed, including security, deterministic contradiction override, and validator-rejection scenarios.
+- Phase 2 audit recorded 3/3 network integration tests passing on `studionet`; latest `studionet` re-verification (`d675bca`, 2026-12-02) passed 2/3 (`test_deploy_register_and_evaluate_on_network`, `test_unavailable_url_resolves_inconclusive_on_network`, plus conflicting-evidence Part 1), while Part 2 (`0x626e1ae8c77b210592be59887c6d30e73c786921e8a10db0fcf936754aa0394b`) hit `MAJORITY_DISAGREE` across heterogeneous validator LLMs on synthetic `httpbin.org/base64` prompt-injected evidence.
 - Live scenarios covered accepted, rejected, inconclusive, unavailable evidence, conflicting evidence, and prompt-injection handling.
 
 Detailed commands, test names, transaction references, and limitations are documented in [FINAL_AUDIT.md](FINAL_AUDIT.md).
