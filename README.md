@@ -58,6 +58,7 @@ The contract uses `gl.vm.run_nondet(leader_fn, validator_fn)` and performs state
 - Duplicate URL and content-fingerprint checks.
 - Bounded input sizes and evaluation attempts.
 - Graceful handling of unavailable HTTP sources, malformed responses, binary content, conflicting evidence, and malformed model output.
+- Deterministic conflict policy: if available sources include both `SUPPORTS` and `REFUTES`, the contract forces `INCONCLUSIVE` regardless of an LLM-proposed `ACCEPTED` or `REJECTED` decision.
 - Persistent indexed storage and O(1) registry status counters.
 
 These controls reduce risk; they do not make arbitrary web content inherently trustworthy or guarantee that every real-world claim can be resolved.
