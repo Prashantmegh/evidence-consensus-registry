@@ -19,6 +19,7 @@ Applications such as DAOs, bounty platforms, grant programs, milestone systems, 
 - Uses `gl.vm.run_nondet(leader_fn, validator_fn)` for leader/validator evaluation.
 - Validators independently retrieve each evidence URL and run their own structured assessment.
 - Equivalence checks compare the decision, contradiction status, confidence, source agreement, per-source availability/verdict/relevance, and rationale substance—not only output formatting.
+- Injection-flagged sources are deterministically excluded from evidence assessment (`NEUTRAL`, zero relevance); claims supported only by such sources resolve `INCONCLUSIVE`.
 - Persistent state is updated only after the consensus call succeeds.
 - `INCONCLUSIVE` claims support bounded re-evaluation; finalized `ACCEPTED` and `REJECTED` outcomes are immutable.
 
