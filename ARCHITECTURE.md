@@ -148,6 +148,9 @@ Because web pages and LLM prose naturally vary slightly across nodes, strict byt
 4. **Substantive Rationale Audit (`_verify_leader_rationale_substantively`)**:
    - When sources are available and the outcome is decisive (`ACCEPTED` or `REJECTED`), the validator performs an additional LLM audit checking that the leader's `rationale` and `contradiction_summary` are factually grounded in the validator's fetched evidence and free from prompt-injection compliance.
 
+5. **Deterministic Contradiction Override**:
+   - If available sources include both `SUPPORTS` and `REFUTES` verdicts, contract logic overrides any LLM-proposed decisive result to `INCONCLUSIVE`, sets source agreement to zero, caps confidence at 50%, and records a deterministic contradiction summary. Validators reject any leader payload that violates this rule.
+
 ---
 
 ## 7. Security & Threat Model
