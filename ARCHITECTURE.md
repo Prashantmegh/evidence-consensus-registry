@@ -151,6 +151,9 @@ Because web pages and LLM prose naturally vary slightly across nodes, strict byt
 5. **Deterministic Contradiction Override**:
    - If available sources include both `SUPPORTS` and `REFUTES` verdicts, contract logic overrides any LLM-proposed decisive result to `INCONCLUSIVE`, sets source agreement to zero, caps confidence at 50%, and records a deterministic contradiction summary. Validators reject any leader payload that violates this rule.
 
+6. **Deterministic Prompt-Injection Exclusion**:
+   - An available source flagged by the deterministic injection scanner is retained for transparency but its verdict is forced to `NEUTRAL`, its relevance is set to zero, and its finding states that it was excluded from assessment. If every available source is injection-flagged, the contract forces `INCONCLUSIVE`, sets source agreement to zero, and caps confidence at 50%. Validators enforce these invariants independently, preventing heterogeneous LLM interpretations of injected content from producing decisive outcomes.
+
 ---
 
 ## 7. Security & Threat Model
