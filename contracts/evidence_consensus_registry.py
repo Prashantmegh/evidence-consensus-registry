@@ -656,13 +656,17 @@ def _normalize_and_validate_llm_output(
             }
         )
 
-    # Enforce deterministic contradiction and zero-availability invariants
+    # Deterministic conflict policy: opposing source verdicts can never produce
+    # a decisive outcome, even if the LLM proposes ACCEPTED or REJECTED.
     if supports_urls and refutes_urls:
         contradictions_detected = True
-        if not contradiction_summary:
-            contradiction_summary = (
-                f"Conflicting sources: supporting={supports_urls}, refuting={refutes_urls}"
-            )
+        decision = STATUS_INCONCLUSIVE
+        confidence_bps = min(confidence_bps, 5000)
+        source_agreement_bps = 0
+        contradiction_summary = (
+            f"Conflicting sources: supporting={supports_urls}, refuting={refutes_urls}. "
+            "Decision forced to INCONCLUSIVE by contract policy."
+        )
 
     if avail_count == 0:
         decision = STATUS_INCONCLUSIVE
@@ -815,9 +819,15 @@ def _validate_leader_payload_structure(payload: Any, expected_urls: list[str]) -
     if computed_avail != avail:
         return False
 
-    # Leader cannot suppress contradictions when sources have opposing verdicts
-    if has_supports and has_refutes and not payload["contradictions_detected"]:
-        return False
+    # Opposing source verdicts must be represented as a contradiction and
+    # deterministically resolve to INCONCLUSIVE; reject a decisive leader payload.
+    if has_supports and has_refutes:
+        if not payload["contradictions_detected"]:
+            return False
+        if payload["decision"] != STATUS_INCONCLUSIVE:
+            return False
+        if payload["source_agreement_bps"] != 0:
+            return False
 
     return True
 
