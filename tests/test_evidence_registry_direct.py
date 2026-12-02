@@ -906,3 +906,102 @@ def test_pagination_and_view_queries(direct_vm, direct_deploy):
         registry.list_claim_ids(-1, 10)
     with direct_vm.expect_revert("Invalid pagination parameters"):
         registry.list_claim_ids(0, 101)
+
+
+
+# ---------------------------------------------------------------------------
+# 7. Deterministic Contradiction Policy
+# ---------------------------------------------------------------------------
+
+def test_conflicting_source_verdicts_force_inconclusive_even_if_llm_accepts(
+    direct_vm, direct_deploy
+):
+    registry = direct_deploy(CONTRACT_PATH)
+    urls = [
+        "https://evidence.example.org/positive-report",
+        "https://evidence.example.org/negative-report",
+    ]
+    direct_vm.mock_web(
+        r"positive-report",
+        {"status": 200, "body": "Official report: the milestone was completed successfully."},
+    )
+    direct_vm.mock_web(
+        r"negative-report",
+        {"status": 200, "body": "Independent audit: the milestone was not completed."},
+    )
+    # Deliberately adversarial LLM output: asks for ACCEPTED despite opposite verdicts.
+    direct_vm.mock_llm(
+        r"EVIDENCE_CONSENSUS_EVALUATE",
+        _llm_eval_payload(
+            decision="ACCEPTED",
+            confidence_bps=9900,
+            source_agreement_bps=10000,
+            contradictions_detected=False,
+            rationale="The milestone was completed.",
+            sources=[
+                {
+                    "url": urls[0],
+                    "verdict": "SUPPORTS",
+                    "relevance_bps": 9800,
+                    "finding": "Positive report confirms completion.",
+                },
+                {
+                    "url": urls[1],
+                    "verdict": "REFUTES",
+                    "relevance_bps": 9700,
+                    "finding": "Independent audit says not completed.",
+                },
+            ],
+        ),
+    )
+
+    result = registry.submit_and_evaluate_claim(
+        "The project milestone was completed successfully.",
+        urls,
+        "Accept only if reliable evidence consistently confirms completion.",
+    )
+
+    assert result["status"] == "INCONCLUSIVE"
+    assert result["contradictions_detected"] is True
+    assert result["source_agreement_bps"] == 0
+    assert result["confidence_bps"] <= 5000
+    assert "Decision forced to INCONCLUSIVE" in result["contradiction_summary"]
+    assert registry.get_registry_stats()["inconclusive_claims"] == 1
+    assert direct_vm.run_validator() is True
+
+
+def test_validator_rejects_decisive_leader_payload_with_opposing_sources(
+    direct_vm, direct_deploy
+):
+    direct_deploy(CONTRACT_PATH)
+    malformed_leader = {
+        "decision": "ACCEPTED",
+        "confidence_bps": 9900,
+        "source_agreement_bps": 10000,
+        "available_sources": 2,
+        "unavailable_sources": 0,
+        "contradictions_detected": True,
+        "contradiction_summary": "Sources disagree.",
+        "rationale": "Accepted despite disagreement.",
+        "sources": [
+            {
+                "url": "https://evidence.example.org/positive",
+                "available": True,
+                "http_status": 200,
+                "verdict": "SUPPORTS",
+                "relevance_bps": 9000,
+                "injection_suspected": False,
+                "finding": "Supports.",
+            },
+            {
+                "url": "https://evidence.example.org/negative",
+                "available": True,
+                "http_status": 200,
+                "verdict": "REFUTES",
+                "relevance_bps": 9000,
+                "injection_suspected": False,
+                "finding": "Refutes.",
+            },
+        ],
+    }
+    assert direct_vm.run_validator(leader_result=malformed_leader) is False
