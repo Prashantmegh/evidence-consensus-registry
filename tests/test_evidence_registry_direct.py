@@ -973,7 +973,8 @@ def test_conflicting_source_verdicts_force_inconclusive_even_if_llm_accepts(
 def test_validator_rejects_decisive_leader_payload_with_opposing_sources(
     direct_vm, direct_deploy
 ):
-    direct_deploy(CONTRACT_PATH)
+    registry = direct_deploy(CONTRACT_PATH)
+    urls, _ = _setup_two_source_accepted_scenario(direct_vm, registry)
     malformed_leader = {
         "decision": "ACCEPTED",
         "confidence_bps": 9900,
@@ -985,7 +986,7 @@ def test_validator_rejects_decisive_leader_payload_with_opposing_sources(
         "rationale": "Accepted despite disagreement.",
         "sources": [
             {
-                "url": "https://evidence.example.org/positive",
+                "url": urls[0],
                 "available": True,
                 "http_status": 200,
                 "verdict": "SUPPORTS",
@@ -994,7 +995,7 @@ def test_validator_rejects_decisive_leader_payload_with_opposing_sources(
                 "finding": "Supports.",
             },
             {
-                "url": "https://evidence.example.org/negative",
+                "url": urls[1],
                 "available": True,
                 "http_status": 200,
                 "verdict": "REFUTES",
