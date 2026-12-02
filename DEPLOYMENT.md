@@ -52,7 +52,7 @@ genlayer network info
 genlayer deploy --contract contracts/evidence_consensus_registry.py --args false 5
 ```
 
-### Hosted Studio (`studionet`, Chain ID `61999`, Gasless)
+### Hosted Studio (`studionet`, Chain ID `61999`, fee policy enabled)
 
 ```bash
 genlayer network set studionet
