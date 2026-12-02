@@ -1,0 +1,4 @@
+[flake8]
+max-line-length = 115
+per-file-ignores =
+    contracts/evidence_consensus_registry.py:F403,F405

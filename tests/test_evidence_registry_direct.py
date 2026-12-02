@@ -597,8 +597,11 @@ def test_conflicting_evidence_sets_contradictions_and_inconclusive(direct_vm, di
     )
     assert res["status"] == "INCONCLUSIVE"
     assert res["contradictions_detected"] is True
-    assert "Source A" in res["contradiction_summary"]
-    assert res["source_agreement_bps"] == 1500
+    assert url_a in res["contradiction_summary"]
+    assert url_b in res["contradiction_summary"]
+    assert "Decision forced to INCONCLUSIVE by contract policy." in res["contradiction_summary"]
+    assert res["source_agreement_bps"] == 0
+    assert res["confidence_bps"] <= 5000
     assert direct_vm.run_validator() is True
 
 
@@ -906,7 +909,6 @@ def test_pagination_and_view_queries(direct_vm, direct_deploy):
         registry.list_claim_ids(-1, 10)
     with direct_vm.expect_revert("Invalid pagination parameters"):
         registry.list_claim_ids(0, 101)
-
 
 
 # ---------------------------------------------------------------------------
