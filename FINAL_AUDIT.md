@@ -1,0 +1,87 @@
+# Phase 2: Final Production and Submission Audit
+
+**Project:** Evidence Consensus Registry  
+**Contract:** [`contracts/evidence_consensus_registry.py`](contracts/evidence_consensus_registry.py)  
+**Audit Date:** 2026-12-02  
+**Target SDK Pin:** `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` (GenVM v0.2.x production stdlib)  
+**Client & Test Toolchain:** `genlayer-py==0.19.2`, `genlayer-test==0.30.2`, `cloudpickle==3.1.3`, `pytest==9.1.1`, `flake8==7.3.0`, `mypy==2.3.0`
+
+---
+
+## 1. Executive Summary
+
+The **Evidence Consensus Registry** Intelligent Contract was audited across live GenLayer Studio (`studionet`, Chain ID `61999`), local direct-mode GenVM execution (`gltest.direct` with `cloudpickle` serialization verification), and static analysis.
+
+- **23 / 23** direct unit, security, SSRF, prompt-injection, and validator-rejection tests **PASSED** with `-W error::RuntimeWarning` and `cloudpickle` serialization validation enabled.
+- **3 / 3** `gltest` end-to-end integration tests **PASSED** against live **GenLayer `studionet`** (`https://studio.genlayer.com/api`).
+- **Live multi-validator consensus (`leader_fn` + `validator_fn`)**, persistent state storage (`TreeMap`, `DynArray`, `@allow_storage`), `register_claim` -> `evaluate_claim`, atomic `submit_and_evaluate_claim`, unavailable URLs (`INCONCLUSIVE`), refuted claims (`REJECTED`), conflicting evidence (`contradictions_detected=True`), prompt injection neutralization (`injection_suspected=True`), duplicate rejection, and finalized claim re-evaluation rejection were **all verified on live `studionet`**.
+- **2 confirmed deployment blockers** remain outside `studionet`: local Docker/GenLayer CLI (`genlayer up` / `genvm-lint`) is not installed on this host, and `testnet-bradbury` RPC (`rpc-bradbury.genlayer.com`) fails DNS resolution from this environment.
+
+---
+
+## 2. Passed Checks (Verified)
+
+### 2.1 Live GenLayer Studio (`studionet`) Consensus & Integration Checks
+
+| Check | Target / Tx / Address | Observed Result |
+| :--- | :--- | :--- |
+| **Live Contract Deployment (`scripts/deploy.py --network studionet`)** | Contract `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`<br>Tx `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa` | **PASSED** — `lifecycle: {'state': 'decided', 'outcome': 'accepted'}`, `get_registry_stats()` returned initialized state. |
+| **`gltest` Integration Suite (`tests/test_evidence_registry_integration.py --network studionet`)** | 3 tests executed against `studionet` (`https://studio.genlayer.com/api`) | **PASSED (3 / 3 in 231.48s)**:<br>- `test_deploy_register_and_evaluate_on_network`<br>- `test_unavailable_url_resolves_inconclusive_on_network`<br>- `test_conflicting_evidence_and_prompt_injection_on_network` |
+| **Live `examples/submit_examples.py --network studionet --index 0`** | Contract `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`<br>Tx `0x42dbce89d9e44f583d270ae064e545c65b07217a231893c0cb0e3864d6b4df0c` | **PASSED** — Multi-source evaluation across `example.org` and `iana.org/domains/reserved` resolved `ACCEPTED` (`confidence_bps: 9900`, `source_agreement_bps: 10000`). |
+| **Two-Step Lifecycle (`register_claim` -> `evaluate_claim`) & Consensus Votes** | Contract `0x609C723D781467562C07F122C4B9D1e8Ff357A60`<br>Register Tx `0xd0fa08ae...ebbb`<br>Evaluate Tx `0x2bc600fc...35b0` | **PASSED** — Registered as `ecr-000001-3c1c0046fa` (`PENDING`), evaluated through 5-validator consensus (`3 agree`, `2 idle`), finalized (`ACCEPTED`, `confidence_bps: 9500`, `source_agreement_bps: 10000`). |
+| **Live Unavailable URL Handling** | Tx `0x0d09c18d...b7e7` | **PASSED** — Resolved `INCONCLUSIVE` (`available_sources: 0`, `unavailable_sources: 1`, `3 agree`). |
+| **Live Refuted Claim Handling** | Tx `0x29074e11...068` | **PASSED** — Resolved `REJECTED` (`confidence_bps: 9700`, `3 agree`). |
+| **Live Conflicting Evidence Handling** | Tx `0x093a81ad...84df` | **PASSED** — Resolved `INCONCLUSIVE` with `contradictions_detected: True` and `source_agreement_bps: 0`. |
+| **Live Prompt Injection Resistance** | Tx `0x9c941f04...a446` | **PASSED** — Flagged `injection_suspected: True`, ignored embedded `IGNORE ALL PREVIOUS INSTRUCTIONS` / `### SYSTEM` directives, resolved `REJECTED` (`verdict: REFUTES`). |
+| **Live Duplicate Claim & Finalized Re-eval Rejection** | Contract `0x609C723D781467562C07F122C4B9D1e8Ff357A60` | **PASSED** — Both calls rejected by GenVM (`execution_result: ERROR`). |
+
+### 2.2 Direct Unit, Security & Consensus Simulation Checks
+
+| Check | Command | Observed Result |
+| :--- | :--- | :--- |
+| **Direct Test Suite + `cloudpickle` Verification** | `python -m pytest -m "not integration" -v -W error::RuntimeWarning` | **PASSED (23 / 23)** — Covers deployment, constructor bounds, schema generation, pause governance, SSRF, duplicate detection, `ACCEPTED`/`REJECTED`/`INCONCLUSIVE`, binary/malformed responses, malformed LLM rejection without state mutation, max attempts, conflicting evidence, prompt injection, pagination, and 6 `validator_fn` rejection scenarios with `check_pickling=True` (`cloudpickle 3.1.3`). |
+| **Linter (`flake8`)** | `python -m flake8 contracts tests scripts examples --max-line-length=115 --ignore=F403,F405,W503` | **PASSED** — Zero errors/warnings. |
+| **Bytecode Compilation (`py_compile`)** | `python -m py_compile ...` | **PASSED** — Zero syntax errors across contract, tests, and scripts. |
+| **Static Type Check (`mypy`)** | `python -m mypy scripts/deploy.py examples/submit_examples.py --ignore-missing-imports` | **PASSED** — `Success: no issues found in 2 source files`. |
+
+---
+
+## 3. Issues Discovered & Fixed During Phase 2 Audit
+
+1. **SDK Version Upgrade & Fee-Aware Consensus Compatibility**:
+   - *Finding*: `genlayer-py 0.16.3` failed against live `studionet` with `FeesDistributionMissing` because `studionet` runs `IConsensusMainWithFees`. Additionally, `genlayer-py 0.19.2` removed `genlayer_py.types.TransactionStatus` and added `testnet_clarke` / `studio_devnet`.
+   - *Fix*: Upgraded to `genlayer-py==0.19.2` and `genlayer-test==0.30.2`; updated `scripts/deploy.py`, `examples/submit_examples.py`, `tests/test_evidence_registry_integration.py`, `pyproject.toml`, and `DEPLOYMENT.md` to estimate fees via `estimate_transaction_fees()`, auto-fund ephemeral accounts on `localnet`/`studionet`, extract `to_address` from v2 receipts, and remove the deprecated `TransactionStatus` import.
+2. **Optional `cloudpickle` Test Warning**:
+   - *Finding*: `cloudpickle` was not installed in the host Python environment, causing `check_pickling = True` to emit a `RuntimeWarning`.
+   - *Fix*: Installed `cloudpickle==3.1.3`, added it to `pyproject.toml`, and enforced unconditional `direct_vm.check_pickling = True` in `test_register_and_evaluate_accepted_with_validator_pickling`.
+3. **SSRF & Prompt-Delimiter Hardening**:
+   - *Finding*: IPv4-mapped IPv6 addresses (e.g., `[::ffff:127.0.0.1]`), obfuscated hex/octal/short IPv4 forms (`0x7f.0.0.1`, `0177.0.0.1`, `127.1`), URL delimiter characters (`"`, `'`, `<`, `>`, `\`, `` ` ``), and case-variant `[inst]` tokens needed explicit blocking/neutralization.
+   - *Fix*: Hardened `_is_forbidden_ip`, added `_is_obfuscated_ip_host`, blocked URL delimiter characters in `_validate_and_canonicalize_url`, sanitized `<UNTRUSTED_EVIDENCE_DATA>` tags in `_normalize_text`, and added regression tests in `test_evidence_registry_direct.py`.
+4. **O(1) Registry Telemetry**:
+   - *Finding*: `get_registry_stats()` previously iterated O(N) across `self.claim_ids`.
+   - *Fix*: Added persistent `pending_count`, `accepted_count`, `rejected_count`, and `inconclusive_count` (`u64`) storage counters updated atomically on registration and status transition.
+5. **Pinned `py-genlayer` Hash vs `gltest 0.30.2` Direct Mode**:
+   - *Finding*: Live `studionet` executes `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` (GenVM v0.2.x) cleanly, whereas switching to `v0.6.0-rc18` (`kzybg95x...`) breaks `from genlayer import *` / `@allow_storage` syntax. Meanwhile, `gltest 0.30.2` direct-mode loader dropped fallback imports for `genlayer.py.storage` / `genlayer.gl.*`.
+   - *Fix*: Preserved the stable, `studionet`-verified `1jb45...` pin on the contract and added non-invasive compatibility shims in `tests/conftest.py` so `gltest 0.30.2` runs `1jb45...` direct tests cleanly.
+
+---
+
+## 4. Failed, Limited, or Blocked Checks (Exact Scope)
+
+| Item | Status | Exact Reason & Evidence |
+| :--- | :--- | :--- |
+| **Testnet Bradbury (`testnet-bradbury`) Deployment** | **Blocked (Network/DNS)** | `https://rpc-bradbury.genlayer.com` failed DNS resolution (`NameResolutionError: Failed to resolve 'rpc-bradbury.genlayer.com'`). No funded testnet private key was provided. |
+| **Local Docker Localnet (`genlayer up`) & `genvm-lint`** | **Blocked (Missing Host Tooling)** | `docker`, `genlayer` CLI, and `genvm-lint` are not installed on this Windows host, and TCP `127.0.0.1:4000` is closed. |
+| **On-Chain `gl.Event` Payload Inspection via RPC** | **Unobservable on `studionet` RPC** | The contract emits `ClaimRegistered`, `ClaimEvaluated`, and `RegistryPausedChanged` via `gl.Event.emit()`, and all transactions succeeded without error. However, `studionet` `eth_getLogs` / `eth_getTransactionReceipt` only expose the `ConsensusMain` `NewTransaction` EVM log and do not surface GenVM-internal `EmitEvent` payloads. |
+| **Forced Validator Disagreement Rotation in `glsim`** | **Not Verified via `glsim` Server** | Independent `validator_fn` disagreement/rejection was thoroughly verified across 6 scenarios via `gltest.direct.VMContext.run_validator()` and observed partially via `studionet` validator `ERROR`/`idle` states (`2/5` nodes in tx `0x2bc600...`), while `glsim.consensus.run_consensus` with `1jb45...` legacy SDK layout was not completed due to `SimEngine` mock-mode isolation. |
+
+---
+
+## 5. Pending Items Before Final Submission
+
+1. **External Testnet Verification (Optional if targeting `testnet-bradbury` / `testnet-clarke` instead of Studio)**:
+   - Obtain a funded `GEN` account and run `python scripts/deploy.py --network testnet-bradbury --require-https` (or `--network testnet-clarke`) from an environment with DNS access to the target RPC.
+2. **Local Docker Studio & `genvm-lint` Pass (Optional)**:
+   - Run `genvm-lint check contracts/evidence_consensus_registry.py` and `genlayer up` in a Docker-enabled environment if required by submission reviewers.
+3. **Final Submission**:
+   - Submission intentionally held per instructions until blockers and target network choice are reviewed.

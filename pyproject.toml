@@ -1,0 +1,25 @@
+[project]
+name = "evidence-consensus-registry"
+version = "0.1.0"
+description = "Decentralized Evidence Consensus Registry Intelligent Contract for GenLayer"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "genlayer-py>=0.19.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "genlayer-test>=0.30.2",
+    "pytest>=8.0.0",
+    "cloudpickle>=3.0.0",
+    "flake8>=7.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"
+markers = [
+    "direct: Fast in-memory contract unit and consensus tests using gltest.direct",
+    "integration: End-to-end tests against a running GenLayer Studio / localnet / testnet node",
+]
