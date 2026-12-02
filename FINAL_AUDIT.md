@@ -85,3 +85,16 @@ The **Evidence Consensus Registry** Intelligent Contract was audited across live
    - Run `genvm-lint check contracts/evidence_consensus_registry.py` and `genlayer up` in a Docker-enabled environment if required by submission reviewers.
 3. **Final Submission**:
    - Submission intentionally held per instructions until blockers and target network choice are reviewed.
+
+---
+
+## 6. Follow-up Hardening Branch — Pending Verification (2026-12-02)
+
+A follow-up branch, `fix/deterministic-injection-consensus`, contains a proposed deterministic policy to address the latest synthetic prompt-injection integration failure:
+
+- Injection-flagged available sources are normalized to `NEUTRAL` with zero relevance and are excluded from directional evidence verdicts.
+- If all available sources are injection-flagged, the contract forces `INCONCLUSIVE`, sets source agreement to zero, and caps confidence at 50%.
+- Validator structural checks reject a decisive leader payload that attempts to use an injection-flagged source as evidence.
+- Direct and Studionet integration assertions were updated to verify this policy.
+
+**Verification status:** These follow-up changes have been pushed to the feature branch but have **not yet been executed** through pytest, flake8, py_compile, mypy, or Studionet integration. They are not merged into `main` and are not deployed. The historical results above remain the verified results for the previously audited `main` commit. Do not treat this branch as submission-ready until all checks pass and the updated contract is deployed and verified on the target network.

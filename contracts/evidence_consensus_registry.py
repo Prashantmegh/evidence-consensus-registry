@@ -614,6 +614,7 @@ def _normalize_and_validate_llm_output(
     unavail_count = 0
     supports_urls: list[str] = []
     refutes_urls: list[str] = []
+    has_trusted_available_source = False
 
     for fetched in fetched_sources:
         url = fetched["url"]
@@ -637,12 +638,20 @@ def _normalize_and_validate_llm_output(
                 finding = f"Source unavailable ({fetched['note']})"
         else:
             avail_count += 1
-            if verdict == VERDICT_UNAVAILABLE:
+            if fetched["injection_suspected"]:
+                # Suspected-injection content is never allowed to influence a
+                # verdict. Keep the source visible, but make its assessment neutral.
                 verdict = VERDICT_NEUTRAL
-            if verdict == VERDICT_SUPPORTS:
-                supports_urls.append(url)
-            elif verdict == VERDICT_REFUTES:
-                refutes_urls.append(url)
+                relevance_bps = 0
+                finding = "Suspected prompt injection; source excluded from evidence assessment."
+            else:
+                has_trusted_available_source = True
+                if verdict == VERDICT_UNAVAILABLE:
+                    verdict = VERDICT_NEUTRAL
+                if verdict == VERDICT_SUPPORTS:
+                    supports_urls.append(url)
+                elif verdict == VERDICT_REFUTES:
+                    refutes_urls.append(url)
 
         normalized_sources.append(
             {
@@ -668,10 +677,17 @@ def _normalize_and_validate_llm_output(
             "Decision forced to INCONCLUSIVE by contract policy."
         )
 
-    if avail_count == 0:
+    # A claim supported only by injection-flagged sources is not verifiable.
+    # This override is deterministic across leader and validators.
+    if avail_count == 0 or not has_trusted_available_source:
         decision = STATUS_INCONCLUSIVE
-        confidence_bps = 0
+        confidence_bps = min(confidence_bps, 5000) if avail_count else 0
         source_agreement_bps = 0
+        if avail_count and not has_trusted_available_source:
+            rationale = (
+                "All available evidence sources contained suspected prompt injection "
+                "and were excluded from the evidence assessment."
+            )
 
     return {
         "decision": decision,
@@ -775,6 +791,7 @@ def _validate_leader_payload_structure(payload: Any, expected_urls: list[str]) -
     computed_avail = 0
     has_supports = False
     has_refutes = False
+    has_trusted_available_source = False
 
     for src in sources:
         if not isinstance(src, dict):
@@ -811,13 +828,25 @@ def _validate_leader_payload_structure(payload: Any, expected_urls: list[str]) -
             computed_avail += 1
             if verdict == VERDICT_UNAVAILABLE:
                 return False
-            if verdict == VERDICT_SUPPORTS:
-                has_supports = True
-            elif verdict == VERDICT_REFUTES:
-                has_refutes = True
+            if inj:
+                if verdict != VERDICT_NEUTRAL or rel != 0:
+                    return False
+            else:
+                has_trusted_available_source = True
+                if verdict == VERDICT_SUPPORTS:
+                    has_supports = True
+                elif verdict == VERDICT_REFUTES:
+                    has_refutes = True
 
     if computed_avail != avail:
         return False
+
+    # If every available source is injection-flagged, a decisive result is invalid.
+    if avail > 0 and not has_trusted_available_source:
+        if payload["decision"] != STATUS_INCONCLUSIVE:
+            return False
+        if payload["confidence_bps"] > 5000 or payload["source_agreement_bps"] != 0:
+            return False
 
     # Opposing source verdicts must be represented as a contradiction and
     # deterministically resolve to INCONCLUSIVE; reject a decisive leader payload.

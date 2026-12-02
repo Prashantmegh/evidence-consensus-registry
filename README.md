@@ -59,6 +59,7 @@ The contract uses `gl.vm.run_nondet(leader_fn, validator_fn)` and performs state
 - Bounded input sizes and evaluation attempts.
 - Graceful handling of unavailable HTTP sources, malformed responses, binary content, conflicting evidence, and malformed model output.
 - Deterministic conflict policy: if available sources include both `SUPPORTS` and `REFUTES`, the contract forces `INCONCLUSIVE` regardless of an LLM-proposed `ACCEPTED` or `REJECTED` decision.
+- Deterministic prompt-injection policy: injection-flagged sources are normalized to `NEUTRAL` with zero relevance; if all available sources are injection-flagged, the claim is forced to `INCONCLUSIVE` with zero source agreement and confidence capped at 50%.
 - Persistent indexed storage and O(1) registry status counters.
 
 These controls reduce risk; they do not make arbitrary web content inherently trustworthy or guarantee that every real-world claim can be resolved.
