@@ -83,18 +83,29 @@ The **Evidence Consensus Registry** Intelligent Contract was audited across live
    - Obtain a funded `GEN` account and run `python scripts/deploy.py --network testnet-bradbury --require-https` (or `--network testnet-clarke`) from an environment with DNS access to the target RPC.
 2. **Local Docker Studio & `genvm-lint` Pass (Optional)**:
    - Run `genvm-lint check contracts/evidence_consensus_registry.py` and `genlayer up` in a Docker-enabled environment if required by submission reviewers.
-3. **Final Submission**:
-   - Submission intentionally held per instructions until blockers and target network choice are reviewed.
+3. **Persistent Studionet Deployment of the merged contract (Required)**:
+   - Run `python scripts/deploy.py --network studionet` from the configured local environment, verify the new deployment lifecycle and registry stats, then record its contract address and transaction hash in `SUBMISSION.md`.
+4. **Final Submission**:
+   - Keep submission pending until the updated persistent deployment is verified.
 
 ---
 
-## 6. Follow-up Hardening Branch — Pending Verification (2026-12-02)
+## 6. Deterministic Prompt-Injection Hardening — Merged and Verified (2026-12-02)
 
-A follow-up branch, `fix/deterministic-injection-consensus`, contains a proposed deterministic policy to address the latest synthetic prompt-injection integration failure:
+The changes from `fix/deterministic-injection-consensus` were merged into `main` via [PR #1](https://github.com/Prashantmegh/evidence-consensus-registry/pull/1).
 
-- Injection-flagged available sources are normalized to `NEUTRAL` with zero relevance and are excluded from directional evidence verdicts.
+- **Merged branch head:** `1e54aab1d7f509965092e6034fafed88ac998884`
+- **Merge commit:** `c52da1bfb2ce36c1a2bf5f0ab581854b9d95cb6e`
+- Injection-flagged available sources are normalized to `NEUTRAL` with zero relevance and excluded from directional evidence verdicts.
 - If all available sources are injection-flagged, the contract forces `INCONCLUSIVE`, sets source agreement to zero, and caps confidence at 50%.
-- Validator structural checks reject a decisive leader payload that attempts to use an injection-flagged source as evidence.
-- Direct and Studionet integration assertions were updated to verify this policy.
+- Validator structural checks reject decisive leader payloads that attempt to use injection-flagged evidence.
 
-**Verification status:** These follow-up changes have been pushed to the feature branch but have **not yet been executed** through pytest, flake8, py_compile, mypy, or Studionet integration. They are not merged into `main` and are not deployed. The historical results above remain the verified results for the previously audited `main` commit. Do not treat this branch as submission-ready until all checks pass and the updated contract is deployed and verified on the target network.
+**Follow-up verification reported from the local environment on the exact branch head:**
+- Direct suite: **25 passed, 3 deselected**.
+- `flake8`, `py_compile`, and `mypy`: **passed**.
+- Focused Studionet integration: **1 passed**.
+- Full Studionet integration suite: **3 passed**.
+
+These results were supplied in the project verification report. They verify the branch code in ephemeral integration deployments, not the persistent contract address listed in `SUBMISSION.md`.
+
+**Deployment status:** The merged contract source has not yet been deployed as a new persistent Studionet instance. The existing address `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` still refers to the earlier contract version. A fresh persistent deployment and address/transaction update remain required before claiming the latest code is live.
