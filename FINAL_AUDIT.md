@@ -1,6 +1,6 @@
 # Phase 2: Final Production and Submission Audit
 
-**Project:** Evidence Consensus Registry  
+**Project:** Verity Protocol  
 **Contract:** [`contracts/evidence_consensus_registry.py`](contracts/evidence_consensus_registry.py)  
 **Audit Date:** 2026-12-02  
 **Target SDK Pin:** `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` (GenVM v0.2.x production stdlib)  
@@ -10,7 +10,7 @@
 
 ## 1. Executive Summary
 
-The **Evidence Consensus Registry** Intelligent Contract was audited across live GenLayer Studio (`studionet`, Chain ID `61999`), local direct-mode GenVM execution (`gltest.direct` with `cloudpickle` serialization verification), and static analysis.
+The **Verity Protocol** Intelligent Contract was audited across live GenLayer Studio (`studionet`, Chain ID `61999`), local direct-mode GenVM execution (`gltest.direct` with `cloudpickle` serialization verification), and static analysis.
 
 - **25 / 25** direct unit, security, SSRF, prompt-injection, deterministic-contradiction, and validator-rejection tests **PASSED** with `-W error::RuntimeWarning` and `cloudpickle` serialization validation enabled.
 - **Latest Studionet re-verification (`d675bca`, 2026-12-02)**: **2 / 3** `gltest` end-to-end integration tests **PASSED** on live **GenLayer `studionet`** (`https://studio.genlayer.com/api`); **1 failed** (`test_conflicting_evidence_and_prompt_injection_on_network` Part 2 `tx_i` terminated with `MAJORITY_DISAGREE` across 4 consensus rounds due to heterogeneous validator divergence `REJECTED` vs. `INCONCLUSIVE` on the synthetic `httpbin.org/base64` prompt-injected payload after Part 1 conflicting-evidence check succeeded; prior Phase 2 baseline run recorded `3 / 3` in `231.48s`).
@@ -96,7 +96,7 @@ The **Evidence Consensus Registry** Intelligent Contract was audited across live
 
 ## 6. Deterministic Prompt-Injection Hardening — Merged and Verified (2026-12-02)
 
-The changes from `fix/deterministic-injection-consensus` were merged into `main` via [PR #1](https://github.com/Prashantmegh/evidence-consensus-registry/pull/1).
+The changes from `fix/deterministic-injection-consensus` were merged into `main` via [PR #1](https://github.com/Prashantmegh/verity-protocol/pull/1).
 
 - **Merged branch head:** `1e54aab1d7f509965092e6034fafed88ac998884`
 - **Merge commit:** `c52da1bfb2ce36c1a2bf5f0ab581854b9d95cb6e`
@@ -179,7 +179,7 @@ The workflow file was fetched back from GitHub and verified after commit. At the
 
 ## 10. Latest Persistent Studionet Deployment — 2026-12-03
 
-The deterministic injection-only short-circuit fix was merged into `main` via [PR #2](https://github.com/Prashantmegh/evidence-consensus-registry/pull/2), merge commit `9bec845f4242bcebcf90210ce8590421a5d54de1`.
+The deterministic injection-only short-circuit fix was merged into `main` via [PR #2](https://github.com/Prashantmegh/verity-protocol/pull/2), merge commit `9bec845f4242bcebcf90210ce8590421a5d54de1`.
 
 The updated `main` source was deployed to a fresh persistent Studionet contract:
 
@@ -232,7 +232,7 @@ This confirms the deployed contract's injection-only path end-to-end on Studione
 
 PR #3 (final verification, adversarial verifier, and refreshed deployment documentation) was squash-merged into `main`.
 
-- **PR:** https://github.com/Prashantmegh/evidence-consensus-registry/pull/3
+- **PR:** https://github.com/Prashantmegh/verity-protocol/pull/3
 - **Merge commit:** `e7669be624c1d07c82fd3a8d5e63d94d946c3487`
 - **CI:** Windows direct-mode tests, flake8, compileall, and mypy all passed on the final PR head.
 - **Studionet adversarial test:** passed; transaction `0x5360eb7acbaf2bf268424d0ce37507e883b909a7fb5754f4ff1a81f961b173b5`.
