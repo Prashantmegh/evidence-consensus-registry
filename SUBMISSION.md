@@ -49,6 +49,11 @@ Detailed commands, test names, transaction references, smoke-test results, and l
 
 The audit environment could not resolve the Bradbury RPC hostname, and local Docker Localnet / `genvm-lint` tooling was unavailable. Those environments are not claimed as verified. The submission's live network evidence is from `studionet`.
 
+
+### Reviewer demo
+
+See the [3-minute Demo Guide](DEMO_GUIDE.md) for the reviewer walkthrough, live Studionet deployment details, verified accepted-claim transaction, reproduction command, architecture highlights, security controls, and verification limitations.
+
 ### Key files
 
 - `contracts/evidence_consensus_registry.py` — contract implementation
