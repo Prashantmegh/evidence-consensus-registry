@@ -77,6 +77,49 @@ These controls reduce risk; they do not make arbitrary web content inherently tr
 
 The registry is intentionally generic: the submitting application defines the claim and the criteria; the contract provides the evidence assessment and consensus-backed outcome.
 
+## Use the web dashboard (local)
+
+A lightweight Streamlit interface is available in `app.py`. It lets you submit
+a factual claim with 1–10 evidence URLs and evaluation criteria, wait for
+GenLayer consensus, inspect the result and source assessments, and browse the
+registry. It connects to the existing Studionet deployment by default.
+
+### Windows PowerShell
+
+1. Clone the repository and install dashboard dependencies:
+
+   ```powershell
+   git clone https://github.com/Prashantmegh/verity-protocol.git
+   cd verity-protocol
+   python -m pip install -r requirements-dashboard.txt
+   ```
+
+2. Set a funded Studionet account private key in the server environment.
+   Do not commit it, paste it into the browser, or share it:
+
+   ```powershell
+   $env:GENLAYER_PRIVATE_KEY="0xYOUR_FUNDED_STUDIONET_PRIVATE_KEY"
+   ```
+
+3. Start the dashboard:
+
+   ```powershell
+   streamlit run app.py
+   ```
+
+4. Open the local URL printed by Streamlit (normally
+   `http://localhost:8501`).
+
+Optional: set `VERITY_CONTRACT_ADDRESS` to use another deployed contract
+address. The default is the persistent Studionet contract listed above.
+
+The dashboard signs transactions on the machine running Streamlit. Keep it
+bound to localhost for personal use; do not expose it publicly without adding
+authentication, HTTPS, rate limits, and appropriate key isolation. Transaction
+fees may apply depending on the network fee policy. The dashboard checks for
+an identical claim fingerprint before submitting, but the contract remains the
+source of truth and rejects duplicate fingerprints.
+
 ## Quick start
 
 ### Install
