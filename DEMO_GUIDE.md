@@ -143,3 +143,15 @@ For exact commands, test names, and historical run details, see [FINAL_AUDIT.md]
 ## 8. Suggested closing statement
 
 > Evidence Consensus Registry demonstrates how GenLayer can turn public off-chain evidence into a consensus-backed on-chain claim record. The leader and validators independently retrieve and assess sources, deterministic security rules constrain unsafe or injection-flagged evidence, and the registry persists the result only after consensus succeeds. The current Studionet deployment has completed a live accepted-claim smoke test with successful persisted-state read-back.
+
+
+### Final adversarial verification (Studionet)
+
+The latest persistent contract `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` passed the injection-only evidence test.
+
+- Transaction: `0x5360eb7acbaf2bf268424d0ce37507e883b909a7fb5754f4ff1a81f961b173b5`
+- Claim ID: `ecr-000002-0ac5731172`
+- Persisted result: `INCONCLUSIVE`, confidence 5000 bps, agreement 0 bps.
+- The only available source was marked injection-suspected, neutralized (`NEUTRAL`), and assigned zero relevance.
+
+PR #3 has been merged into main. This is targeted end-to-end verification, not a full security certification.
