@@ -8,10 +8,10 @@ It is designed for workflows where an application should not rely on one central
 
 - **Repository:** https://github.com/Prashantmegh/evidence-consensus-registry
 - **Network verified:** GenLayer Studio / `studionet` (Chain ID `61999`)
-- **Current persistent contract:** `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`
-- **Deployment transaction:** `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e`
+- **Current persistent contract:** `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`
+- **Deployment transaction:** `0xf30aaeb792d9be48ad200c6a6b8df52aaea79237810fe6379d8daa05328255cb`
 - **Live smoke-test claim:** `ecr-000001-86f7647dc2` (`ACCEPTED`)
-- **Smoke-test transaction:** `0xab56b862bbf7871554bddb18c4bda5dcbf4d5e616979e06dbe5d8266ba26c992`
+- **Smoke-test transaction:** `0x79c580caf866b7f90b3e146788df88b11b9e9ebf8c3d9ebaa7e5cedc131f143b`
 - **Historical deployment (not current):** `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`
 
 > The deployment and test results below are recorded in this repository's [Phase 2 Final Audit](FINAL_AUDIT.md). They are specific to the environments and runs described there; Bradbury and local Docker Localnet were not verified.
@@ -131,12 +131,12 @@ SUBMISSION.md                                  # Reviewer-ready project summary
 - [Phase 2 final audit](FINAL_AUDIT.md)
 - [Submission summary](SUBMISSION.md)
 
-## Current verification scope
+### Deployed-contract adversarial verification\n\nRun `python examples/verify_injection_resistance.py --network studionet --contract 0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` to submit a fresh synthetic prompt-injection fixture to the persistent deployment and assert `INCONCLUSIVE`, confidence <= 5000, agreement 0, and a `NEUTRAL` zero-relevance injection-flagged source. This verifier is committed; its live execution against the current persistent address remains pending.\n\n## Current verification scope
 
 According to [FINAL_AUDIT.md](FINAL_AUDIT.md):
 
 - 25/25 direct tests passed with cloudpickle serialization verification enabled.
-- Fresh persistent Studionet contract `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726` passed a live accepted-claim smoke test with persisted read-back (2026-12-03).
+- Fresh persistent Studionet contract `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` passed a live accepted-claim smoke test with persisted read-back (2026-12-03).
 - GenLayer Studio `studionet` integration tests: Phase 2 baseline recorded 3/3 passed; latest `d675bca` re-verification passed 2/3 (`1 failed` in Part 2 due to cross-model `MAJORITY_DISAGREE` on synthetic `httpbin.org/base64` prompt-injected evidence).
 - flake8, Python bytecode compilation, and the documented mypy checks passed.
 - Bradbury testnet deployment and local Docker Localnet / `genvm-lint` checks remain unverified for the reasons documented in the audit.
