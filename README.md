@@ -8,8 +8,11 @@ It is designed for workflows where an application should not rely on one central
 
 - **Repository:** https://github.com/Prashantmegh/evidence-consensus-registry
 - **Network verified:** GenLayer Studio / `studionet` (Chain ID `61999`)
-- **Deployed contract:** `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`
-- **Deployment transaction:** `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa`
+- **Current persistent contract:** `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`
+- **Deployment transaction:** `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e`
+- **Live smoke-test claim:** `ecr-000001-86f7647dc2` (`ACCEPTED`)
+- **Smoke-test transaction:** `0xab56b862bbf7871554bddb18c4bda5dcbf4d5e616979e06dbe5d8266ba26c992`
+- **Historical deployment (not current):** `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`
 
 > The deployment and test results below are recorded in this repository's [Phase 2 Final Audit](FINAL_AUDIT.md). They are specific to the environments and runs described there; Bradbury and local Docker Localnet were not verified.
 
@@ -98,7 +101,7 @@ The audited direct suite contains 25 tests covering contract behavior, input val
 python -m pytest tests/test_evidence_registry_integration.py --network studionet -v
 ```
 
-The Phase 2 baseline recorded 3/3 integration tests passing on `studionet`. In the latest `d675bca` re-verification run (`2026-12-02`), 2/3 passed (`test_deploy_register_and_evaluate_on_network`, `test_unavailable_url_resolves_inconclusive_on_network`, and conflicting-evidence Part 1), while Part 2 failed on-chain consensus (`MAJORITY_DISAGREE`) across heterogeneous validator LLMs evaluating synthetic `httpbin.org/base64` prompt-injected evidence. These tests exercise deployment and evaluation, unavailable evidence, conflicting evidence, and prompt-injection scenarios.
+The Phase 2 baseline recorded 3/3 integration tests passing on `studionet`. In the latest `d675bca` re-verification run (`2026-12-02`), 2/3 passed; Part 2 of the conflicting-evidence/prompt-injection test failed on-chain consensus (`MAJORITY_DISAGREE`) across heterogeneous validator LLMs evaluating synthetic `httpbin.org/base64` prompt-injected evidence. Separately, the fresh persistent deployment passed a live multi-source smoke test on `2026-12-03`: claim `ecr-000001-86f7647dc2` finalized `ACCEPTED`, with 100% confidence and source agreement, 2 available sources, no contradictions, and successful persisted `get_claim()` read-back. See [FINAL_AUDIT.md](FINAL_AUDIT.md) and [SUBMISSION.md](SUBMISSION.md) for transaction evidence and exact scope.
 
 ### Deploy
 
@@ -133,6 +136,7 @@ SUBMISSION.md                                  # Reviewer-ready project summary
 According to [FINAL_AUDIT.md](FINAL_AUDIT.md):
 
 - 25/25 direct tests passed with cloudpickle serialization verification enabled.
+- Fresh persistent Studionet contract `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726` passed a live accepted-claim smoke test with persisted read-back (2026-12-03).
 - GenLayer Studio `studionet` integration tests: Phase 2 baseline recorded 3/3 passed; latest `d675bca` re-verification passed 2/3 (`1 failed` in Part 2 due to cross-model `MAJORITY_DISAGREE` on synthetic `httpbin.org/base64` prompt-injected evidence).
 - flake8, Python bytecode compilation, and the documented mypy checks passed.
 - Bradbury testnet deployment and local Docker Localnet / `genvm-lint` checks remain unverified for the reasons documented in the audit.
