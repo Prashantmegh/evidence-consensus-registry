@@ -112,7 +112,7 @@ The changes from `fix/deterministic-injection-consensus` were merged into `main`
 
 These results were supplied in the project verification report. They verify the branch code in ephemeral integration deployments, not the persistent contract address listed in `SUBMISSION.md`.
 
-**Deployment status:** The merged contract source has not yet been deployed as a new persistent Studionet instance. The existing address `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` still refers to the earlier contract version. A fresh persistent deployment and address/transaction update remain required before claiming the latest code is live.
+**Deployment status:** The merged contract was freshly deployed to persistent Studionet on 2026-12-03 at `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726` (deployment tx `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e`). See Sections 7 and 8 for deployment and live smoke-test evidence.
 
 
 ## 7. Fresh Persistent Studionet Deployment — Completed (2026-12-03)
@@ -140,3 +140,26 @@ The initial deployment attempt failed because the Studio API returned a transien
 **Address history:** The earlier deployment `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` with transaction `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa` is retained as historical and is not the current deployment. The address above is the fresh persistent deployment of the merged source.
 
 **Verification scope:** This deployment and initial state read are confirmed by the local deployment output supplied for this audit. They do not replace the separate direct and Studionet integration test results recorded above.
+
+## 8. Fresh Persistent Contract Smoke Test — Passed (2026-12-03)
+
+A real example claim was submitted to the fresh persistent contract using:
+
+```powershell
+python examples/submit_examples.py --network studionet --contract 0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726 --index 0
+```
+
+- **Example:** `accepted_multi_source_release`
+- **Contract:** `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`
+- **Submission/evaluation transaction:** `0xab56b862bbf7871554bddb18c4bda5dcbf4d5e616979e06dbe5d8266ba26c992`
+- **Consensus lifecycle:** `{'state': 'decided', 'outcome': 'accepted'}`
+- **Claim ID:** `ecr-000001-86f7647dc2`
+- **Final status:** `ACCEPTED`
+- **Confidence:** `10000 / 10000` (100%)
+- **Source agreement:** `10000 / 10000` (100%)
+- **Sources:** 2 available, 0 unavailable; no contradictions.
+- **Evaluation attempts:** 1.
+- Both sources returned HTTP 200 and `SUPPORTS`; relevance was 9500 and 10000 bps respectively, and neither was flagged for prompt injection.
+- The script completed with exit code 0, fetched the claim ID from the deployed contract, and read back the persisted claim using `get_claim()`.
+
+This confirms a successful real submission, consensus decision, and persisted final claim state on the fresh persistent Studionet deployment. It is a smoke test using the repository's documented example, not a substitute for broader adversarial or production monitoring.
