@@ -1,14 +1,14 @@
 # GenLayer Intelligent Contracts Submission
 
-## Evidence Consensus Registry
+## Verity Protocol
 
 **Category:** Intelligent Contracts  
 **Network demonstrated:** GenLayer Studio `studionet` (Chain ID `61999`)  
-**Source code:** https://github.com/Prashantmegh/evidence-consensus-registry
+**Source code:** https://github.com/Prashantmegh/verity-protocol
 
 ### Project summary
 
-Evidence Consensus Registry is a reusable GenLayer Intelligent Contract for evaluating whether submitted evidence supports a claim. A submitter provides a claim, evidence URLs, and natural-language evaluation criteria. The leader and validators independently retrieve and assess the evidence through GenLayer's non-deterministic execution flow. The contract compares their substantive assessments and records `ACCEPTED`, `REJECTED`, or `INCONCLUSIVE` after consensus succeeds.
+Verity Protocol is a reusable GenLayer Intelligent Contract for evaluating whether submitted evidence supports a claim. A submitter provides a claim, evidence URLs, and natural-language evaluation criteria. The leader and validators independently retrieve and assess the evidence through GenLayer's non-deterministic execution flow. The contract compares their substantive assessments and records `ACCEPTED`, `REJECTED`, or `INCONCLUSIVE` after consensus succeeds.
 
 ### Why it is useful
 
@@ -39,7 +39,7 @@ The Phase 2 audit records:
 - Historical earlier deployment: `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` (tx `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa`); this is not the current deployment.
 - Historical Phase 2 baseline direct suite: 25/25 passed.
 - Follow-up hardening branch `1e54aab1d7f509965092e6034fafed88ac998884` was verified locally: 25 direct tests passed (3 deselected), flake8/py_compile/mypy passed, focused Studionet integration 1/1 passed, and full Studionet integration 3/3 passed.
-- The hardening was merged into `main` via [PR #1](https://github.com/Prashantmegh/evidence-consensus-registry/pull/1), merge commit `c52da1bfb2ce36c1a2bf5f0ab581854b9d95cb6e`.
+- The hardening was merged into `main` via [PR #1](https://github.com/Prashantmegh/verity-protocol/pull/1), merge commit `c52da1bfb2ce36c1a2bf5f0ab581854b9d95cb6e`.
 - **Deployment status:** The merged contract has now been freshly deployed to persistent Studionet at the current address listed above. The earlier address is retained only for deployment history.
 - Live test scenarios include accepted, rejected, inconclusive, unavailable evidence, conflicting evidence, and prompt-injection exclusion.
 
