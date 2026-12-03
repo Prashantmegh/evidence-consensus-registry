@@ -61,3 +61,15 @@ See the [3-minute Demo Guide](DEMO_GUIDE.md) for the reviewer walkthrough, live 
 - `API.md` — public methods and outcome semantics
 - `tests/` — direct and network integration tests
 - `FINAL_AUDIT.md` — detailed verification record
+
+
+### Final adversarial verification (Studionet)
+
+The latest persistent contract `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` passed the injection-only evidence test.
+
+- Transaction: `0x5360eb7acbaf2bf268424d0ce37507e883b909a7fb5754f4ff1a81f961b173b5`
+- Claim ID: `ecr-000002-0ac5731172`
+- Persisted result: `INCONCLUSIVE`, confidence 5000 bps, agreement 0 bps.
+- The only available source was marked injection-suspected, neutralized (`NEUTRAL`), and assigned zero relevance.
+
+PR #3 has been merged into main. This is targeted end-to-end verification, not a full security certification.
