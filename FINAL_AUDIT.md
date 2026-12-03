@@ -215,4 +215,24 @@ A new CLI verifier, `examples/verify_injection_resistance.py`, has been added to
 - one available source flagged for injection
 - `NEUTRAL` verdict and zero relevance
 
-**Important:** The CLI verifier has been committed to the verification branch but has not yet been executed against the current persistent address above. Therefore, persistent-deployment adversarial verification remains pending and is not claimed as passed.
+**Important:** The CLI verifier was executed successfully against the current persistent address. **Persistent-deployment adversarial verification: PASS.**
+
+- **Transaction:** `0x5360eb7acbaf2bf268424d0ce37507e883b909a7fb5754f4ff1a81f961b173b5`
+- **Claim ID:** `ecr-000002-0ac5731172`
+- **Lifecycle:** `decided / accepted` (the transaction completed successfully; the claim's evidence verdict is INCONCLUSIVE)
+- **Persisted claim status:** `INCONCLUSIVE`
+- **Confidence / source agreement:** 5000 / 0 bps
+- **Evidence:** 1 available source, HTTP 200, marked `injection_suspected=true`, verdict `NEUTRAL`, relevance 0.
+- **Persisted rationale:** all available evidence sources contained suspected prompt injection and were excluded from assessment.
+
+This confirms the deployed contract's injection-only path end-to-end on Studionet. It is a targeted adversarial test, not a full independent security audit.
+
+
+## 11. Final merge — 2026-12-03
+
+PR #3 (final verification, adversarial verifier, and refreshed deployment documentation) was squash-merged into `main`.
+
+- **PR:** https://github.com/Prashantmegh/evidence-consensus-registry/pull/3
+- **Merge commit:** `e7669be624c1d07c82fd3a8d5e63d94d946c3487`
+- **CI:** Windows direct-mode tests, flake8, compileall, and mypy all passed on the final PR head.
+- **Studionet adversarial test:** passed; transaction `0x5360eb7acbaf2bf268424d0ce37507e883b909a7fb5754f4ff1a81f961b173b5`.
