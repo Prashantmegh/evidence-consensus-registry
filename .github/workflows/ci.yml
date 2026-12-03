@@ -30,14 +30,16 @@ jobs:
           python -m pip install -e ".[dev]" "mypy==2.3.0"
           python -m pip install -r requirements-dashboard.txt
 
-      - name: Run direct-mode test suite
+      - name: Run direct and dashboard test suites
         run: python -m pytest -m "not integration" -W error::RuntimeWarning
 
       - name: Run flake8
-        run: python -m flake8 contracts tests scripts examples app.py
+        run: python -m flake8 contracts tests scripts examples app.py config.py services components
 
       - name: Compile Python sources
-        run: python -m compileall -q contracts tests scripts examples app.py
+        run: python -m compileall -q contracts tests scripts examples app.py config.py services components
 
       - name: Run mypy
-        run: python -m mypy scripts/deploy.py examples/submit_examples.py --ignore-missing-imports
+        run: |
+          python -m mypy scripts/deploy.py examples/submit_examples.py --ignore-missing-imports
+          python -m mypy app.py config.py services components --ignore-missing-imports --follow-imports=silent

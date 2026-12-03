@@ -1,0 +1,526 @@
+"""Unit, security, mocked-contract, and Streamlit AppTest tests for the Verity dashboard."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+from config import DEFAULT_CONTRACT_ADDRESS, DashboardConfig, load_config
+from services.claim_service import (
+    ClaimService,
+    InsufficientBalanceError,
+    RegistryPausedError,
+    ValidationError,
+    compute_content_fingerprint,
+    normalize_claim_record,
+    parse_evidence_urls_text,
+    validate_claim_submission,
+)
+from services.genlayer_client import (
+    GenLayerContractClient,
+    RPCConnectionError,
+    SigningDisabledError,
+    TransactionTimeoutError,
+    sanitize_error_message,
+)
+
+
+@dataclass
+class _FakeAccount:
+    address: str
+
+
+class _FakeProvider:
+    def __init__(self, chain_id_hex: str = "0xf22f", fail: bool = False) -> None:
+        self.chain_id_hex = chain_id_hex
+        self.fail = fail
+
+    def make_request(self, method: str, params: list[Any]) -> dict[str, Any]:
+        del params
+        if self.fail:
+            raise ConnectionError("RPC unreachable")
+        if method == "eth_chainId":
+            return {"jsonrpc": "2.0", "result": self.chain_id_hex, "id": 1}
+        raise ValueError(f"Unexpected RPC method: {method}")
+
+
+class _FakeGenLayerSDKClient:
+    def __init__(
+        self,
+        *,
+        chain_id_hex: str = "0xf22f",
+        balance_wei: int = 10 * 10**18,
+        fee_enabled: bool = True,
+        fail_rpc: bool = False,
+        timeout_receipt: bool = False,
+    ) -> None:
+        self.provider = _FakeProvider(chain_id_hex=chain_id_hex, fail=fail_rpc)
+        self.balance_wei = balance_wei
+        self.fee_enabled = fee_enabled
+        self.fail_rpc = fail_rpc
+        self.timeout_receipt = timeout_receipt
+        self.read_calls: list[tuple[str, list[Any]]] = []
+        self.write_calls: list[dict[str, Any]] = []
+        self.wait_calls: list[dict[str, Any]] = []
+        self.read_handlers: dict[str, Any] = {}
+        self.receipt_payload: dict[str, Any] = {
+            "lifecycle": {"state": "decided", "outcome": "accepted"},
+            "txExecutionResultName": "FINISHED_WITH_RETURN",
+        }
+
+    def get_balance(self, account: str) -> int:
+        del account
+        return self.balance_wei
+
+    def get_current_fee_policy(self) -> dict[str, Any]:
+        return {"enabled": self.fee_enabled}
+
+    def estimate_transaction_fees(self) -> dict[str, Any]:
+        return {"max_fee": 1000}
+
+    def read_contract(
+        self,
+        address: str,
+        function_name: str,
+        args: list[Any] | None = None,
+    ) -> Any:
+        del address
+        if self.fail_rpc:
+            raise ConnectionError("RPC read error")
+        call_args = list(args or [])
+        self.read_calls.append((function_name, call_args))
+        handler = self.read_handlers.get(function_name)
+        if callable(handler):
+            return handler(call_args)
+        return handler
+
+    def write_contract(
+        self,
+        address: str,
+        function_name: str,
+        args: list[Any] | None = None,
+        fees: Any = None,
+    ) -> str:
+        self.write_calls.append(
+            {
+                "address": address,
+                "function_name": function_name,
+                "args": list(args or []),
+                "fees": fees,
+            }
+        )
+        return "0x" + ("ab" * 32)
+
+    def wait_for_transaction_receipt(
+        self,
+        transaction_hash: str,
+        wait_until: str = "decided",
+        interval: int = 3000,
+        retries: int = 60,
+    ) -> dict[str, Any]:
+        self.wait_calls.append(
+            {
+                "transaction_hash": transaction_hash,
+                "wait_until": wait_until,
+                "interval": interval,
+                "retries": retries,
+            }
+        )
+        if self.timeout_receipt:
+            raise TimeoutError("Timed out")
+        return self.receipt_payload
+
+
+def _sample_claim(
+    claim_id: str = "ecr-000001-86f7647dc2",
+    status: str = "ACCEPTED",
+    confidence_bps: int = 9800,
+    agreement_bps: int = 10000,
+    injection_suspected: bool = False,
+) -> dict[str, Any]:
+    return {
+        "claim_id": claim_id,
+        "content_fingerprint": "f" * 64,
+        "submitter": "0x1111111111111111111111111111111111111111",
+        "evaluator": "0x2222222222222222222222222222222222222222",
+        "claim_text": "IANA maintains example.org specifically for illustrative documentation.",
+        "evaluation_criteria": "Accept if official sources confirm documentation purpose.",
+        "evidence_urls": ["https://example.org/", "https://www.iana.org/domains/reserved"],
+        "status": status,
+        "confidence_bps": confidence_bps,
+        "source_agreement_bps": agreement_bps,
+        "available_sources": 1 if injection_suspected else 2,
+        "unavailable_sources": 0,
+        "contradictions_detected": False,
+        "contradiction_summary": "",
+        "rationale": "Verified from authoritative documentation sources.",
+        "source_assessments": [
+            {
+                "url": "https://example.org/",
+                "available": True,
+                "http_status": 200,
+                "verdict": "NEUTRAL" if injection_suspected else "SUPPORTS",
+                "relevance_bps": 0 if injection_suspected else 9500,
+                "injection_suspected": injection_suspected,
+                "finding": "Excluded injection attempt." if injection_suspected else "Supports claim.",
+            }
+        ],
+        "submitted_at": "2026-12-03T04:12:11Z",
+        "evaluated_at": "2026-12-03T04:12:11Z",
+        "evaluation_attempts": 1,
+    }
+
+
+def _make_config(
+    *,
+    private_key: str = "",
+    server_host: str = "127.0.0.1",
+    dashboard_access_token: str = "",
+) -> DashboardConfig:
+    return DashboardConfig(
+        network_name="studionet",
+        chain_id=61999,
+        contract_address=DEFAULT_CONTRACT_ADDRESS,
+        rpc_url=None,
+        private_key=private_key,
+        dashboard_access_token=dashboard_access_token,
+        server_host=server_host,
+        server_port=8501,
+        tx_wait_interval_ms=3000,
+        tx_wait_retries=60,
+        page_size=10,
+        recent_activity_limit=10,
+        allow_unauthenticated_remote_writes=False,
+    )
+
+
+def test_load_config_defaults_and_secret_redaction(monkeypatch):
+    monkeypatch.delenv("GENLAYER_PRIVATE_KEY", raising=False)
+    monkeypatch.delenv("VERITY_CONTRACT_ADDRESS", raising=False)
+    monkeypatch.delenv("VERITY_NETWORK", raising=False)
+    monkeypatch.delenv("VERITY_DASHBOARD_ACCESS_TOKEN", raising=False)
+
+    cfg = load_config()
+    assert cfg.network_name == "studionet"
+    assert cfg.chain_id == 61999
+    assert cfg.contract_address == DEFAULT_CONTRACT_ADDRESS
+    assert cfg.is_local_host is True
+    assert cfg.has_signing_key is False
+
+    secret = "0x" + ("12ab" * 16)
+    monkeypatch.setenv("GENLAYER_PRIVATE_KEY", secret)
+    monkeypatch.setenv("VERITY_DASHBOARD_ACCESS_TOKEN", "super-secret-passcode")
+    cfg_with_secret = load_config()
+    assert cfg_with_secret.has_signing_key is True
+    assert secret not in repr(cfg_with_secret)
+    assert "super-secret-passcode" not in repr(cfg_with_secret)
+    assert secret not in sanitize_error_message(RuntimeError(f"Leak check {secret}"))
+
+
+def test_load_config_validation_and_remote_signing_guard(monkeypatch):
+    monkeypatch.setenv("VERITY_CONTRACT_ADDRESS", "not-an-address")
+    with pytest.raises(ValueError, match="20-byte 0x hex"):
+        load_config()
+
+    monkeypatch.setenv("VERITY_CONTRACT_ADDRESS", DEFAULT_CONTRACT_ADDRESS)
+    monkeypatch.setenv("VERITY_NETWORK", "unknown-chain")
+    with pytest.raises(ValueError, match="Unsupported VERITY_NETWORK"):
+        load_config()
+
+    monkeypatch.setenv("VERITY_NETWORK", "studionet")
+    monkeypatch.setenv("VERITY_RPC_URL", "http://public.example.com/rpc")
+    with pytest.raises(ValueError, match="https://"):
+        load_config()
+
+    remote_unauth = _make_config(private_key="0x" + ("aa" * 32), server_host="0.0.0.0")
+    assert remote_unauth.remote_signing_blocked is True
+
+    remote_authed = _make_config(
+        private_key="0x" + ("aa" * 32),
+        server_host="0.0.0.0",
+        dashboard_access_token="gate-token",
+    )
+    assert remote_authed.remote_signing_blocked is False
+
+
+def test_validation_ssrf_and_fingerprint_parity():
+    with pytest.raises(ValidationError, match="10–2000"):
+        validate_claim_submission("Too short", ["https://example.org/"], "Accept if valid source confirms.")
+
+    with pytest.raises(ValidationError, match="between 1 and 10"):
+        validate_claim_submission(
+            "Valid factual claim string here.",
+            [f"https://example.org/{i}" for i in range(11)],
+            "Accept if valid source confirms.",
+        )
+
+    for bad_url in [
+        "http://localhost/secret",
+        "https://127.0.0.1/status",
+        "https://[::ffff:127.0.0.1]/admin",
+        "https://0x7f.0.0.1/internal",
+        "https://metadata.google.internal/computeMetadata",
+        "https://service.local/api",
+        "https://user:pass@example.org/page",
+        "https://example.org/<script>",
+        "ftp://example.org/file",
+    ]:
+        with pytest.raises(ValidationError):
+            validate_claim_submission(
+                "Valid factual claim string here.",
+                [bad_url],
+                "Accept if valid source confirms.",
+            )
+
+    with pytest.raises(ValidationError, match="https://"):
+        validate_claim_submission(
+            "Valid factual claim string here.",
+            ["http://example.org/"],
+            "Accept if valid source confirms.",
+            require_https=True,
+        )
+
+    urls = parse_evidence_urls_text("https://www.iana.org/domains/reserved\n\nhttps://example.org\n")
+    v1 = validate_claim_submission(
+        "  IANA   maintains example.org for documentation.  ",
+        urls,
+        "Confirm official docs.",
+    )
+    v2 = validate_claim_submission(
+        "IANA maintains example.org for documentation.",
+        ["https://example.org/", "https://www.iana.org/domains/reserved"],
+        "Confirm   official docs.",
+    )
+    assert v1.content_fingerprint == v2.content_fingerprint
+    assert v1.content_fingerprint == compute_content_fingerprint(
+        v1.claim_text, v1.evidence_urls, v1.evaluation_criteria
+    )
+
+
+def test_normalize_claim_never_promotes_inconclusive_to_accepted():
+    raw = _sample_claim(status="INCONCLUSIVE", confidence_bps=5000, agreement_bps=0, injection_suspected=True)
+    normalized = normalize_claim_record(raw)
+    assert normalized["status"] == "INCONCLUSIVE"
+    assert normalized["confidence_pct"] == 50.0
+    assert normalized["source_agreement_pct"] == 0.0
+    assert normalized["injection_flagged_count"] == 1
+    assert normalized["source_assessments"][0]["injection_suspected"] is True
+
+
+def test_genlayer_client_read_only_and_signing_paths():
+    sdk = _FakeGenLayerSDKClient()
+    ro_client = GenLayerContractClient(
+        _make_config(),
+        client_factory=lambda **kw: sdk,
+        account_factory=lambda *a: _FakeAccount("0x" + ("99" * 20)),
+    )
+    assert ro_client.can_sign is False
+    assert ro_client.wallet_address is None
+    assert ro_client.get_chain_id() == 61999
+
+    with pytest.raises(SigningDisabledError):
+        ro_client.write_contract_and_wait("submit_and_evaluate_claim", ["c", ["https://example.org/"], "r"])
+
+    signer_key = "0x" + ("aa" * 32)
+    rw_client = GenLayerContractClient(
+        _make_config(private_key=signer_key),
+        client_factory=lambda **kw: sdk,
+        account_factory=lambda *a: _FakeAccount("0x" + ("77" * 20)),
+    )
+    assert rw_client.can_sign is True
+    tx_hash, receipt = rw_client.write_contract_and_wait(
+        "submit_and_evaluate_claim", ["claim", ["https://example.org/"], "criteria"]
+    )
+    assert tx_hash.startswith("0x")
+    assert receipt["lifecycle"]["outcome"] == "accepted"
+    assert sdk.write_calls[0]["fees"] == {"max_fee": 1000}
+    assert sdk.wait_calls[0]["retries"] == 60
+
+    blocked_remote = GenLayerContractClient(
+        _make_config(private_key=signer_key, server_host="0.0.0.0"),
+        client_factory=lambda **kw: sdk,
+        account_factory=lambda *a: _FakeAccount("0x" + ("77" * 20)),
+    )
+    with pytest.raises(SigningDisabledError, match="Unauthenticated remote signing"):
+        blocked_remote.write_contract_and_wait("submit_and_evaluate_claim", [])
+
+
+def test_genlayer_client_timeout_and_rpc_failures():
+    timeout_sdk = _FakeGenLayerSDKClient(timeout_receipt=True)
+    rw_client = GenLayerContractClient(
+        _make_config(private_key="0x" + ("aa" * 32)),
+        client_factory=lambda **kw: timeout_sdk,
+        account_factory=lambda *a: _FakeAccount("0x" + ("77" * 20)),
+    )
+    with pytest.raises(TransactionTimeoutError, match="Timed out waiting"):
+        rw_client.write_contract_and_wait("submit_and_evaluate_claim", [])
+
+    broken_sdk = _FakeGenLayerSDKClient(fail_rpc=True)
+    broken_client = GenLayerContractClient(
+        _make_config(),
+        client_factory=lambda **kw: broken_sdk,
+        account_factory=lambda *a: _FakeAccount("0x" + ("77" * 20)),
+    )
+    with pytest.raises(RPCConnectionError):
+        broken_client.read_contract("get_registry_stats")
+
+
+def test_claim_service_reads_duplicates_and_submission_lifecycle():
+    sdk = _FakeGenLayerSDKClient()
+    sample_1 = _sample_claim("ecr-000001-1111111111", status="ACCEPTED")
+    sample_2 = _sample_claim("ecr-000002-2222222222", status="INCONCLUSIVE", confidence_bps=5000, agreement_bps=0)
+    sdk.read_handlers = {
+        "get_registry_stats": {
+            "total_claims": 2,
+            "pending_claims": 0,
+            "accepted_claims": 1,
+            "rejected_claims": 0,
+            "inconclusive_claims": 1,
+            "paused": False,
+            "require_https": False,
+            "max_evaluation_attempts": 5,
+            "owner": "0x" + ("11" * 20),
+        },
+        "list_claim_ids": lambda args: ["ecr-000001-1111111111", "ecr-000002-2222222222"][
+            slice(args[0], args[0] + args[1])
+        ],
+        "get_claim": lambda args: sample_1 if args[0] == "ecr-000001-1111111111" else sample_2,
+        "get_claim_assessments": lambda args: sample_2["source_assessments"],
+        "claim_exists": lambda args: args[0] in {"ecr-000001-1111111111", "ecr-000002-2222222222"},
+        "get_claims_by_submitter": ["ecr-000001-1111111111"],
+        "find_claim_by_fingerprint": "",
+    }
+    client = GenLayerContractClient(
+        _make_config(private_key="0x" + ("aa" * 32)),
+        client_factory=lambda **kw: sdk,
+        account_factory=lambda *a: _FakeAccount("0x" + ("77" * 20)),
+    )
+    service = ClaimService(client)
+
+    conn = service.get_connection_status()
+    assert conn.connected is True
+    assert conn.signing_enabled is True
+    assert conn.rpc_chain_id == 61999
+
+    recent = service.get_recent_activity(limit=5)
+    assert [c["claim_id"] for c in recent] == ["ecr-000002-2222222222", "ecr-000001-1111111111"]
+
+    with pytest.raises(ValidationError):
+        service.list_claim_ids(offset=-1, limit=10)
+    with pytest.raises(ValidationError):
+        service.get_claims_by_submitter("bad-address")
+
+    # Duplicate check prevents write transaction
+    sdk.read_handlers["find_claim_by_fingerprint"] = "ecr-000001-1111111111"
+    dup = service.submit_and_evaluate_claim(
+        "IANA maintains example.org specifically for illustrative documentation.",
+        ["https://example.org/"],
+        "Confirm official docs.",
+    )
+    assert dup.outcome == "DUPLICATE"
+    assert dup.tx_hash == ""
+    assert sdk.write_calls == []
+
+    # Fresh submission resolves INCONCLUSIVE even though consensus tx lifecycle is 'accepted'
+    lookup_calls = {"n": 0}
+
+    def _find_after_write(_args):
+        lookup_calls["n"] += 1
+        return "" if lookup_calls["n"] == 1 else "ecr-000002-2222222222"
+
+    sdk.read_handlers["find_claim_by_fingerprint"] = _find_after_write
+    submitted = service.submit_and_evaluate_claim(
+        "Claim resolved inconclusive by contract.",
+        ["https://example.org/"],
+        "Accept only if source confirms.",
+    )
+    assert submitted.outcome == "SUBMITTED"
+    assert submitted.claim_id == "ecr-000002-2222222222"
+    assert submitted.claim_record is not None
+    assert submitted.claim_record["status"] == "INCONCLUSIVE"
+    assert len(sdk.write_calls) == 1
+
+    # Paused & zero-balance protections
+    sdk.read_handlers["get_registry_stats"]["paused"] = True
+    with pytest.raises(RegistryPausedError):
+        service.submit_and_evaluate_claim("Valid claim text here.", ["https://example.org/"], "Valid criteria.")
+
+    sdk.read_handlers["get_registry_stats"]["paused"] = False
+    sdk.read_handlers["find_claim_by_fingerprint"] = ""
+    sdk.balance_wei = 0
+    with pytest.raises(InsufficientBalanceError):
+        service.submit_and_evaluate_claim("Valid claim text here.", ["https://example.org/"], "Valid criteria.")
+
+
+def test_streamlit_app_renders_read_only_and_auth_gate(monkeypatch):
+    sdk = _FakeGenLayerSDKClient()
+    sample = _sample_claim(
+        "ecr-000002-0ac5731172",
+        status="INCONCLUSIVE",
+        confidence_bps=5000,
+        agreement_bps=0,
+        injection_suspected=True,
+    )
+    sdk.read_handlers = {
+        "get_registry_stats": {
+            "total_claims": 1,
+            "pending_claims": 0,
+            "accepted_claims": 0,
+            "rejected_claims": 0,
+            "inconclusive_claims": 1,
+            "paused": False,
+            "require_https": False,
+            "max_evaluation_attempts": 5,
+            "owner": "0x" + ("11" * 20),
+        },
+        "list_claim_ids": ["ecr-000002-0ac5731172"],
+        "get_claim": sample,
+        "get_claim_assessments": sample["source_assessments"],
+        "claim_exists": True,
+        "get_claims_by_submitter": ["ecr-000002-0ac5731172"],
+        "find_claim_by_fingerprint": "",
+    }
+
+    app_path = str(Path(__file__).resolve().parent.parent / "app.py")
+    monkeypatch.delenv("GENLAYER_PRIVATE_KEY", raising=False)
+    monkeypatch.delenv("VERITY_DASHBOARD_ACCESS_TOKEN", raising=False)
+    st.cache_resource.clear()
+    st.cache_data.clear()
+
+    with (
+        patch("services.genlayer_client.create_client", return_value=sdk),
+        patch(
+            "services.genlayer_client.create_account",
+            return_value=_FakeAccount("0x" + ("88" * 20)),
+        ),
+    ):
+        at = AppTest.from_file(app_path, default_timeout=15)
+        at.run()
+        assert not at.exception
+        titles = [t.value for t in at.title]
+        assert "Verity Protocol" in titles
+        metric_labels = {m.label: m.value for m in at.metric}
+        assert metric_labels["Total Claims"] == "1"
+        assert metric_labels["Inconclusive"] == "1"
+
+        # Inspect claim in Explorer tab -> should show INCONCLUSIVE warning (not acceptance)
+        at.button(key="explorer_inspect_btn").click().run()
+        assert not at.exception
+        warnings_text = "\n".join(w.value for w in at.warning)
+        assert "INCONCLUSIVE is never an acceptance" in warnings_text
+        assert "Prompt-injection signatures were detected" in warnings_text
+
+        # Auth gate enabled when VERITY_DASHBOARD_ACCESS_TOKEN is configured
+        monkeypatch.setenv("VERITY_DASHBOARD_ACCESS_TOKEN", "op-passcode-123")
+        at_auth = AppTest.from_file(app_path, default_timeout=15)
+        at_auth.run()
+        assert not at_auth.exception
+        assert len(at_auth.text_input) == 1
+        assert "private key" in at_auth.text_input[0].label.lower()
+        assert "never" in at_auth.text_input[0].label.lower()

@@ -79,12 +79,28 @@ The registry is intentionally generic: the submitting application defines the cl
 
 ## Use the web dashboard (local)
 
-A lightweight Streamlit interface is available in `app.py`. It lets you submit
-a factual claim with 1–10 evidence URLs and evaluation criteria, wait for
-GenLayer consensus, inspect the result and source assessments, and browse the
-registry. It connects to the existing Studionet deployment by default.
+Verity Protocol includes a modular Streamlit web dashboard (`app.py`, `config.py`, `services/`, `components/`) connected by default to the persistent Studionet deployment (`0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`, Chain ID `61999`).
 
-### Windows PowerShell
+### Features
+
+- **Registry Overview & Health:** Network/RPC status, contract flags (`paused`, `require_https`, max attempts), server signing wallet indicator & GEN balance, KPI counters (`Total`, `Accepted`, `Rejected`, `Inconclusive`, `Pending`), and **Recent Verification Activity**.
+- **Submit & Evaluate Claim:** Validates claims (10–2000 chars), evidence URLs (1–10 URLs with SSRF filtering), and criteria; checks duplicate fingerprints (`find_claim_by_fingerprint`) before transaction submission; estimates network fees; displays transaction hash, consensus lifecycle, Claim ID, and full verification output.
+- **Verification Results:** Renders `ACCEPTED`, `REJECTED`, and `INCONCLUSIVE` outcomes cleanly (never presenting `INCONCLUSIVE` as `ACCEPTED`), confidence %, source agreement %, available/unavailable counts, contradiction summary, validator rationale, and per-source assessments with prompt-injection indicators (`FLAGGED` vs `Clean`).
+- **Claim Explorer:** Search by Claim ID (`claim_exists` / `get_claim` / `get_claim_assessments`), filter by submitter address (`get_claims_by_submitter`), paginate registered claims (`list_claim_ids`), and inspect registry statistics (`get_registry_stats`).
+
+### Installation & Configuration
+
+Python 3.12+ is recommended.
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `VERITY_NETWORK` | `studionet` | Target network (`studionet`, `localnet`, `studio-devnet`, testnets) |
+| `VERITY_CONTRACT_ADDRESS` | `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` | Deployed `EvidenceConsensusRegistry` address |
+| `GENLAYER_PRIVATE_KEY` | Unset (Read-Only) | Optional server-side `0x` key to enable submitting claims |
+| `VERITY_DASHBOARD_ACCESS_TOKEN` | Unset | Optional operator passcode gating hosted dashboard access |
+| `VERITY_TX_WAIT_INTERVAL_MS` / `VERITY_TX_WAIT_RETRIES` | `3000` / `60` | Receipt polling cadence (`180s` default wait window) |
+
+### Windows PowerShell Setup & Startup
 
 1. Clone the repository and install dashboard dependencies:
 
@@ -94,31 +110,35 @@ registry. It connects to the existing Studionet deployment by default.
    python -m pip install -r requirements-dashboard.txt
    ```
 
-2. Set a funded Studionet account private key in the server environment.
-   Do not commit it, paste it into the browser, or share it:
+2. **(Optional — Read-Only Explorer works without a key)** Set a funded Studionet private key in your terminal session to enable live claim submissions:
 
    ```powershell
    $env:GENLAYER_PRIVATE_KEY="0xYOUR_FUNDED_STUDIONET_PRIVATE_KEY"
    ```
 
-3. Start the dashboard:
+3. Start the dashboard (bound to `127.0.0.1:8501` by `.streamlit/config.toml`):
 
    ```powershell
-   streamlit run app.py
+   python -m streamlit run app.py
    ```
 
-4. Open the local URL printed by Streamlit (normally
-   `http://localhost:8501`).
+4. Open `http://127.0.0.1:8501` in your browser.
 
-Optional: set `VERITY_CONTRACT_ADDRESS` to use another deployed contract
-address. The default is the persistent Studionet contract listed above.
+### Dashboard Security Notes
 
-The dashboard signs transactions on the machine running Streamlit. Keep it
-bound to localhost for personal use; do not expose it publicly without adding
-authentication, HTTPS, rate limits, and appropriate key isolation. Transaction
-fees may apply depending on the network fee policy. The dashboard checks for
-an identical claim fingerprint before submitting, but the contract remains the
-source of truth and rejects duplicate fingerprints.
+- Signing keys are read strictly from server environment variables (`GENLAYER_PRIVATE_KEY`) and are never requested through browser inputs or committed to Git.
+- Without `GENLAYER_PRIVATE_KEY`, the dashboard starts safely in **Read-Only Mode** (Submit button disabled; Claim Explorer and Recent Activity enabled).
+- `.streamlit/config.toml` binds the server to `127.0.0.1` by default, and unauthenticated remote writes are blocked in code if bound non-locally.
+- Administrative contract actions (`set_paused`) are not exposed in the UI.
+- See [DEPLOYMENT.md](DEPLOYMENT.md#6-web-dashboard--public-hosting--production-readiness) for HTTPS, secret manager, and authentication requirements before public hosting.
+
+### Dashboard Troubleshooting
+
+- **`streamlit` command not found on Windows:** Run `python -m streamlit run app.py` instead of bare `streamlit`.
+- **Submit button disabled (`Read-Only Mode`):** Set `$env:GENLAYER_PRIVATE_KEY` in the same PowerShell session before launching Streamlit.
+- **0 GEN balance / fee error:** Fund the Studionet wallet before submitting write transactions (`get_current_fee_policy()` is enabled on Studionet).
+- **Transaction timeout:** Live multi-validator consensus can take 1–3 minutes; increase `$env:VERITY_TX_WAIT_RETRIES="100"` if needed, or search Claim Explorer after a moment.
+- **Duplicate error:** If an identical claim/URLs/criteria already exists on-chain, the dashboard surfaces the existing Claim ID instead of submitting a duplicate transaction.
 
 ## Quick start
 
@@ -153,15 +173,24 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for Studio UI, CLI, and Python SDK deployment
 ## Repository guide
 
 ```text
+app.py                                         # Streamlit web dashboard entrypoint
+config.py                                      # Server-side dashboard configuration
+services/genlayer_client.py                    # GenLayer SDK client wrapper (read-only & signing)
+services/claim_service.py                      # Claim validation, SSRF filtering, reads, writes
+components/                                    # Reusable Streamlit UI modules
+.streamlit/config.toml                         # Localhost-bound server defaults (127.0.0.1:8501)
 contracts/evidence_consensus_registry.py       # Intelligent Contract
+tests/test_dashboard_service.py                # Dashboard unit, mocked-SDK, and AppTest tests
 tests/test_evidence_registry_direct.py         # Direct-mode unit/security/validator tests
 tests/test_evidence_registry_integration.py    # Network integration tests
 examples/example_claims.json                   # Example claim scenarios
 examples/submit_examples.py                    # Example submission CLI
+examples/verify_injection_resistance.py        # Deployed adversarial injection verifier
 scripts/deploy.py                              # Deployment and post-deploy verification
 ARCHITECTURE.md                                # Architecture, consensus flow, threat model
 API.md                                         # Public API, schemas, events, outcomes
-DEPLOYMENT.md                                  # Deployment and verification guide
+DEMO_GUIDE.md                                  # Three-minute reviewer & dashboard walkthrough
+DEPLOYMENT.md                                  # Deployment, hosting readiness, and verification guide
 FINAL_AUDIT.md                                 # Detailed audit results and limitations
 SUBMISSION.md                                  # Reviewer-ready project summary
 ```

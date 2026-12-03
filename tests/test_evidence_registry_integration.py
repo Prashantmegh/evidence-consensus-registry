@@ -141,3 +141,23 @@ def test_conflicting_evidence_and_prompt_injection_on_network(gl_client, deploye
     assert claim_i["source_assessments"][0]["injection_suspected"] is True
     assert claim_i["source_assessments"][0]["verdict"] == "NEUTRAL"
     assert claim_i["source_assessments"][0]["relevance_bps"] == 0
+
+
+@pytest.mark.integration
+def test_dashboard_read_only_persistent_studionet_connection():
+    """Verify ClaimService reads real state from persistent Studionet without a private key."""
+    from config import DEFAULT_CONTRACT_ADDRESS, load_config
+    from services.claim_service import ClaimService
+    from services.genlayer_client import GenLayerContractClient
+
+    cfg = load_config()
+    assert cfg.contract_address == DEFAULT_CONTRACT_ADDRESS
+    client = GenLayerContractClient(cfg)
+    service = ClaimService(client)
+    status = service.get_connection_status()
+    assert status.connected is True
+    assert status.rpc_chain_id == 61999
+    stats = service.get_registry_stats()
+    assert stats["total_claims"] >= 2
+    claim = service.get_claim("ecr-000001-86f7647dc2")
+    assert claim["status"] == "ACCEPTED"

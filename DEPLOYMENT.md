@@ -100,3 +100,39 @@ python scripts/deploy.py --network testnet-bradbury --require-https --max-attemp
    python -m pytest tests/test_evidence_registry_integration.py --network localnet -v
    ```
 3. **Inspect verified state** by querying `get_claim(claim_id)`, `get_claim_assessments(claim_id)`, and `get_registry_stats()`.
+
+---
+
+## 6. Web Dashboard — Public Hosting & Production Readiness
+
+The Streamlit dashboard (`app.py`, `config.py`, `services/`, `components/`) is configured for **local-first execution** (`.streamlit/config.toml` binds strictly to `127.0.0.1:8501`). Review and satisfy **all** requirements below before hosting publicly:
+
+### 6.1 Environment Variables
+
+| Variable | Required | Default | Purpose |
+| :--- | :--- | :--- | :--- |
+| `VERITY_NETWORK` | No | `studionet` | Target GenLayer network (`studionet`, `localnet`, `studio-devnet`, testnets) |
+| `VERITY_CONTRACT_ADDRESS` | No | `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` | Persistent `EvidenceConsensusRegistry` address |
+| `GENLAYER_PRIVATE_KEY` | For writes only | Unset (Read-Only) | Server-side signing key (`0x` + 64 hex chars). Omit for public read-only Explorer hosting. |
+| `VERITY_DASHBOARD_ACCESS_TOKEN` | Required if remote writes | Unset | Server-checked operator passcode (`hmac.compare_digest`) gating access before UI rendering |
+| `VERITY_RPC_URL` | No | SDK chain default | Custom HTTPS RPC endpoint (`http://localhost`/`127.0.0.1` allowed only for localnet) |
+| `VERITY_SERVER_HOST` | No | `127.0.0.1` | Bind host; non-loopback writes require `VERITY_DASHBOARD_ACCESS_TOKEN` |
+| `VERITY_TX_WAIT_INTERVAL_MS` | No | `3000` | Consensus receipt poll interval in milliseconds |
+| `VERITY_TX_WAIT_RETRIES` | No | `60` | Receipt polling retries (`60 * 3s = 180s` timeout) |
+
+### 6.2 Authentication, Secret Isolation, and Signing Controls
+
+- **Read-Only Public Hosting vs. Authenticated Submission Hosting:** If you want a public explorer without transaction risk, deploy **without** `GENLAYER_PRIVATE_KEY`. Users can browse registry metrics, recent activity, claim details, and source assessments without exposing signing keys.
+- **Fail-Closed Remote Signing:** When `VERITY_SERVER_HOST` is non-loopback (e.g., `0.0.0.0` inside a container) and `VERITY_DASHBOARD_ACCESS_TOKEN` is unset, `DashboardConfig.remote_signing_blocked` automatically blocks `write_contract_and_wait` unless explicitly overridden.
+- **No Browser Key Collection:** Never prompt for private keys in Streamlit inputs, query parameters, or `.streamlit/secrets.toml` committed to Git. Load secrets exclusively from platform Secret Managers (e.g., Google Secret Manager, AWS Secrets Manager, Fly Secrets).
+- **Dedicated Hot Wallet & Admin Separation:** If hosting an authenticated submission portal, fund a dedicated operational wallet with bounded GEN limits only. Never deploy the dashboard with the registry `owner` key (`set_paused` is intentionally omitted from the UI).
+
+### 6.3 Suitable Hosting Options & TLS Requirements
+
+| Hosting Option | Suitability | Required Hardening |
+| :--- | :--- | :--- |
+| **Google Cloud Run / Fly.io / Render** | **Recommended** for production | Enforce HTTPS/TLS termination at ingress, inject `VERITY_DASHBOARD_ACCESS_TOKEN` and `GENLAYER_PRIVATE_KEY` via secret store, add proxy rate limiting / Identity-Aware Proxy (IAP / OIDC) |
+| **VPS (Caddy / Nginx + systemd)** | **Recommended** for self-hosting | Keep Streamlit bound to `127.0.0.1:8501`, terminate TLS 1.2+ in Nginx/Caddy with HTTP->HTTPS redirect and WebSocket support (`/\_stcore/stream`) |
+| **Public unauthenticated PaaS** | **Read-only only** | Do **not** attach `GENLAYER_PRIVATE_KEY` to an unauthenticated public deployment |
+
+**Do not deploy publicly with write signing enabled until TLS termination, operator authentication (`VERITY_DASHBOARD_ACCESS_TOKEN` or proxy OIDC), secret manager injection, and request rate limits are verified.**

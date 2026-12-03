@@ -1,194 +1,134 @@
-"""Local Streamlit dashboard for the deployed Verity Protocol contract.
+"""Main Streamlit entrypoint for the Verity Protocol dashboard."""
 
-The signing key is read only from the server environment; it is never requested
-in the browser or stored by the app.
-"""
 from __future__ import annotations
 
-import os
+import hmac
 from typing import Any
 
 import streamlit as st
-from genlayer_py import create_account, create_client, studionet
 
-DEFAULT_CONTRACT = "0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb"
-NETWORK = studionet
+from components import (
+    render_explorer_tab,
+    render_header_and_metrics,
+    render_recent_activity,
+    render_submit_tab,
+)
+from config import DashboardConfig, load_config
+from services.claim_service import ClaimService, ConnectionStatus
+from services.genlayer_client import GenLayerContractClient, GenLayerServiceError
 
 
 @st.cache_resource
-def get_client():
-    private_key = os.getenv("GENLAYER_PRIVATE_KEY", "").strip()
-    if not private_key:
-        raise RuntimeError(
-            "GENLAYER_PRIVATE_KEY is not set. Configure it in the terminal "
-            "before starting the dashboard. Never paste it into the webpage."
+def _get_service(
+    network_name: str,
+    contract_address: str,
+    rpc_url: str | None,
+    has_key: bool,
+) -> ClaimService:
+    """Cache client wrapper keyed by non-sensitive connection parameters."""
+    del network_name, contract_address, rpc_url, has_key
+    cfg = load_config()
+    client = GenLayerContractClient(cfg)
+    return ClaimService(client)
+
+
+def _enforce_dashboard_auth(cfg: DashboardConfig) -> bool:
+    """Protect hosted deployments with a server-configured access passcode (never a wallet key)."""
+    if not cfg.requires_dashboard_auth:
+        return True
+    if st.session_state.get("verity_auth_ok"):
+        return True
+
+    st.title("Verity Protocol")
+    st.info("This dashboard requires a server-configured operator access token.")
+    with st.form("dashboard_auth_form"):
+        entered = st.text_input(
+            "Operator Access Token (server passcode, never a wallet private key)",
+            type="password",
         )
-    account = create_account(private_key)
-    return create_client(chain=NETWORK, account=account), account.address
-
-
-def contract_address() -> str:
-    return os.getenv("VERITY_CONTRACT_ADDRESS", DEFAULT_CONTRACT).strip()
-
-
-def read_contract(client: Any, function: str, args: list[Any] | None = None):
-    return client.read_contract(
-        address=contract_address(), function_name=function, args=args or []
-    )
-
-
-def render_claim(claim: dict[str, Any]) -> None:
-    status = str(claim.get("status", "UNKNOWN")).upper()
-    if status == "ACCEPTED":
-        st.success(f"Result: {status}")
-    elif status == "REJECTED":
-        st.error(f"Result: {status}")
-    elif status == "INCONCLUSIVE":
-        st.warning(f"Result: {status}")
-    else:
-        st.info(f"Status: {status}")
-
-    left, right, third = st.columns(3)
-    left.metric("Confidence", f"{claim.get('confidence_bps', 0) / 100:.2f}%")
-    right.metric("Source agreement", f"{claim.get('source_agreement_bps', 0) / 100:.2f}%")
-    third.metric("Available sources", claim.get("available_sources", 0))
-    st.write("**Claim ID:**", claim.get("claim_id", ""))
-    st.write("**Rationale:**", claim.get("rationale") or "No rationale returned.")
-    st.write("**Contradictions detected:**", claim.get("contradictions_detected", False))
-    assessments = claim.get("source_assessments", [])
-    if assessments:
-        st.subheader("Evidence assessment")
-        st.dataframe(assessments, use_container_width=True, hide_index=True)
-    with st.expander("Full on-chain record"):
-        st.json(claim)
-
-
-st.set_page_config(page_title="Verity Protocol", page_icon="🔎", layout="wide")
-st.title("🔎 Verity Protocol")
-st.caption("Evidence verification powered by GenLayer Intelligent Contracts")
-st.markdown(
-    f"[GitHub repository](https://github.com/Prashantmegh/verity-protocol) · "
-    f"Studionet · Chain ID 61999 · Contract: "
-    f"`{contract_address()}`"
-)
-
-try:
-    client, wallet_address = get_client()
-except Exception as exc:
-    st.error(str(exc))
-    st.info(
-        "Windows PowerShell setup:\n\n"
-        "`$env:GENLAYER_PRIVATE_KEY='0xYOUR_FUNDED_STUDIONET_KEY'`\n"
-        "`pip install -r requirements-dashboard.txt`\n"
-        "`streamlit run app.py`"
-    )
-    st.stop()
-
-st.caption(f"Connected submitter: {wallet_address}")
-if not contract_address().startswith("0x") or len(contract_address()) != 42:
-    st.error("VERITY_CONTRACT_ADDRESS must be a valid 20-byte hex address.")
-    st.stop()
-
-tab_submit, tab_explore = st.tabs(["Submit a claim", "Explore claims"])
-
-with tab_submit:
-    st.subheader("What do you want to verify?")
-    with st.form("claim_form"):
-        claim_text = st.text_area(
-            "Factual claim",
-            placeholder="Write one clear, factual statement (10–2000 characters).",
-            max_chars=2000,
-            height=100,
-        )
-        evidence_text = st.text_area(
-            "Evidence URLs (one URL per line, 1–10)",
-            placeholder="https://official-source.example/page\nhttps://another-source.example/page",
-            height=130,
-        )
-        criteria = st.text_area(
-            "Evaluation criteria",
-            placeholder="Explain what the sources must show for this claim to be accepted.",
-            max_chars=2000,
-            height=110,
-        )
-        submitted = st.form_submit_button("Verify evidence on GenLayer", type="primary")
-
-    if submitted:
-        urls = [line.strip() for line in evidence_text.splitlines() if line.strip()]
-        if not 10 <= len(claim_text.strip()) <= 2000:
-            st.error("Claim must contain 10–2000 characters.")
-        elif not 10 <= len(criteria.strip()) <= 2000:
-            st.error("Evaluation criteria must contain 10–2000 characters.")
-        elif not 1 <= len(urls) <= 10:
-            st.error("Provide between 1 and 10 evidence URLs.")
+        unlock = st.form_submit_button("Unlock Dashboard", type="primary")
+    if unlock:
+        if hmac.compare_digest(entered, cfg.dashboard_access_token):
+            st.session_state["verity_auth_ok"] = True
+            st.rerun()
         else:
-            try:
-                with st.spinner("Checking for duplicates and submitting to GenLayer consensus…"):
-                    existing = read_contract(
-                        client,
-                        "find_claim_by_fingerprint",
-                        [claim_text, urls, criteria],
-                    )
-                    if existing:
-                        st.warning(
-                            f"This exact claim/evidence/criteria combination already "
-                            f"exists as {existing}. Open it in the Explore claims tab."
-                        )
-                    else:
-                        tx_hash = client.write_contract(
-                            address=contract_address(),
-                            function_name="submit_and_evaluate_claim",
-                            args=[claim_text, urls, criteria],
-                        )
-                        st.write("**Transaction:**", tx_hash)
-                        receipt = client.wait_for_transaction_receipt(
-                            transaction_hash=tx_hash
-                        )
-                        st.write("**Consensus lifecycle:**", receipt.get("lifecycle", "unknown"))
-                        claim_id = read_contract(
-                            client,
-                            "find_claim_by_fingerprint",
-                            [claim_text, urls, criteria],
-                        )
-                        if claim_id:
-                            result = read_contract(client, "get_claim", [claim_id])
-                            render_claim(result)
-                        else:
-                            st.info(
-                                "Transaction completed, but the claim ID was not found "
-                                "in the immediate read-back. Check the transaction and retry reading."
-                            )
-            except Exception as exc:
-                st.error(f"Verification failed: {exc}")
-                st.caption(
-                    "A failed consensus attempt may not persist a claim. Check the "
-                    "transaction lifecycle and retry only after confirming its outcome."
-                )
+            st.error("Invalid operator access token.")
+    return False
 
-with tab_explore:
-    st.subheader("Registry")
-    col1, col2 = st.columns([1, 2])
-    with col1:
-        if st.button("Refresh registry", use_container_width=True):
-            st.cache_data.clear()
+
+@st.cache_data(ttl=20, show_spinner=False)
+def _fetch_dashboard_snapshot(
+    _service: ClaimService,
+    recent_limit: int,
+    cache_key: str,
+) -> tuple[ConnectionStatus, dict[str, Any] | None, list[dict[str, Any]]]:
+    del cache_key
+    status = _service.get_connection_status()
+    stats = _service.get_registry_stats() if status.connected else None
+    recent_claims = _service.get_recent_activity(limit=recent_limit) if status.connected else []
+    return status, stats, recent_claims
+
+
+def main() -> None:
+    st.set_page_config(
+        page_title="Verity Protocol — Evidence Verification",
+        layout="wide",
+    )
+
     try:
-        stats = read_contract(client, "get_registry_stats")
-        st.json(stats)
-        total = int(stats.get("total_claims", 0))
-        if total:
-            ids = read_contract(client, "list_claim_ids", [0, min(total, 100)])
-            selected_id = st.selectbox("Select a claim", ids)
-            if selected_id and st.button("Load claim"):
-                claim = read_contract(client, "get_claim", [selected_id])
-                render_claim(claim)
-        else:
-            st.info("No claims are registered yet.")
-    except Exception as exc:
-        st.error(f"Could not load registry: {exc}")
+        cfg = load_config()
+    except ValueError as exc:
+        st.error(f"Dashboard configuration error: {exc}")
+        st.stop()
+        return
 
-st.divider()
-st.caption(
-    "Verity reports evidence assessments, not absolute truth. Review source findings "
-    "and rationale. A result can be INCONCLUSIVE when evidence is weak, unavailable, "
-    "contradictory, or validators do not reach consensus."
-)
+    if not _enforce_dashboard_auth(cfg):
+        st.stop()
+        return
+
+    if cfg.remote_signing_blocked:
+        st.warning(
+            "Server is configured with a non-localhost bind address and no "
+            "`VERITY_DASHBOARD_ACCESS_TOKEN`. Unauthenticated write signing is blocked."
+        )
+
+    try:
+        service = _get_service(
+            cfg.network_name,
+            cfg.contract_address,
+            cfg.rpc_url,
+            cfg.has_signing_key,
+        )
+    except GenLayerServiceError as exc:
+        st.error(f"Failed to initialize GenLayer client: {exc}")
+        st.stop()
+        return
+
+    status, stats, recent_claims = _fetch_dashboard_snapshot(
+        service,
+        cfg.recent_activity_limit,
+        f"{cfg.network_name}:{cfg.contract_address}:{cfg.has_signing_key}",
+    )
+
+    render_header_and_metrics(status, stats)
+
+    tab_submit, tab_explore, tab_recent = st.tabs(
+        ["Submit Claim", "Claim Explorer", "Recent Activity"]
+    )
+    with tab_submit:
+        render_submit_tab(service, status)
+    with tab_explore:
+        render_explorer_tab(service, stats, default_page_size=cfg.page_size)
+    with tab_recent:
+        render_recent_activity(recent_claims)
+
+    st.divider()
+    st.caption(
+        "Verity Protocol reports decentralized consensus evidence assessments, not guaranteed "
+        "truth. Signing keys are read strictly from server environment variables and are never "
+        "requested in the browser."
+    )
+
+
+if __name__ == "__main__":
+    main()

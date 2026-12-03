@@ -89,7 +89,21 @@ Both evidence sources returned HTTP 200 and were assessed as `SUPPORTS`; neither
 
 This is a successful live smoke test of one accepted multi-source claim. It should not be described as proof that every possible claim or adversarial input will always reach consensus.
 
-## 4. Reproduce the example
+## 4. Web Dashboard Demo (`app.py`)
+
+In addition to the CLI script below, Verity Protocol includes a modular Streamlit dashboard (`app.py`, `config.py`, `services/`, `components/`) connected to `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`:
+
+1. **Read-only live demo (no private key required):**
+   ```powershell
+   python -m pip install -r requirements-dashboard.txt
+   python -m streamlit run app.py
+   ```
+   Open `http://127.0.0.1:8501` to inspect live Studionet RPC status, KPI counters (`Total`, `Accepted`, `Rejected`, `Inconclusive`), `Recent Activity`, and `Claim Explorer` (look up `ecr-000001-86f7647dc2` (`ACCEPTED`) or `ecr-000002-0ac5731172` (`INCONCLUSIVE`, prompt-injection flagged)).
+2. **Authenticated submission demo:** Set `$env:GENLAYER_PRIVATE_KEY="0xYOUR_FUNDED_STUDIONET_KEY"` in PowerShell before launching `streamlit run app.py`. Submit a new factual claim with 1–10 public URLs and evaluation criteria; the dashboard runs SSRF/input validation, checks duplicate fingerprints via `find_claim_by_fingerprint`, estimates fees, and displays the transaction hash, lifecycle, and per-source verdicts.
+
+---
+
+## 5. Reproduce the example via CLI
 
 From the repository root, with Python 3.12+ and the documented dependencies installed:
 
@@ -107,7 +121,7 @@ The script:
 
 **Important:** The verified example has already been submitted to this persistent registry. The contract rejects duplicate fingerprints, so running the same example again is not expected to create a second claim. Use a fresh, legitimate claim/evidence/criteria combination for another live submission. Do not put a private key in the command line or commit one to the repository; the script can use an ephemeral account when `--private-key` is omitted.
 
-## 5. What to point out in the code
+## 6. What to point out in the code
 
 | File / method | What it demonstrates |
 | --- | --- |
@@ -117,8 +131,9 @@ The script:
 | `_validate_leader_payload_structure` / evaluation comparison | Decision, contradiction, score, and per-source consistency checks |
 | `submit_and_evaluate_claim` | Atomic submit-and-evaluate path; state mutation after consensus |
 | `get_claim()` / `get_registry_stats()` | Persistent state read-back and registry observability |
+| `app.py` / `services/` / `components/` | Modular Streamlit dashboard, validation, read-only & fee-aware writes |
 
-## 6. Security highlights
+## 7. Security highlights
 
 - **SSRF and URL hardening:** rejects unsafe schemes, embedded credentials, private/internal/loopback/link-local destinations, IPv4-mapped IPv6 and obfuscated IP forms.
 - **Prompt-injection handling:** fetched pages are untrusted data; detected injection-flagged sources are normalized to `NEUTRAL` with zero relevance and excluded from directional evidence decisions.
@@ -130,7 +145,7 @@ The script:
 
 These are risk-reduction controls, not a guarantee that external evidence is always truthful or that all validator models will agree.
 
-## 7. Verification scope and honest limitations
+## 8. Verification scope and honest limitations
 
 - The direct test suite recorded **25/25 passing** with cloudpickle serialization verification enabled.
 - Follow-up verification reported for the merged hardening branch recorded **25 direct tests passed**, static checks passed, focused Studionet integration **1/1 passed**, and full Studionet integration **3/3 passed**.
@@ -140,7 +155,7 @@ These are risk-reduction controls, not a guarantee that external evidence is alw
 
 For exact commands, test names, and historical run details, see [FINAL_AUDIT.md](FINAL_AUDIT.md). For public methods and data fields, see [API.md](API.md). For the consensus design and threat model, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## 8. Suggested closing statement
+## 9. Suggested closing statement
 
 > Verity Protocol demonstrates how GenLayer can turn public off-chain evidence into a consensus-backed on-chain claim record. The leader and validators independently retrieve and assess sources, deterministic security rules constrain unsafe or injection-flagged evidence, and the registry persists the result only after consensus succeeds. The current Studionet deployment has completed a live accepted-claim smoke test with successful persisted-state read-back.
 
