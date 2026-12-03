@@ -708,6 +708,49 @@ def _evaluate_evidence_with_llm(
     fetched_sources: list[dict[str, Any]],
 ) -> dict[str, Any]:
     avail_count = sum(1 for s in fetched_sources if s["available"])
+    trusted_available_count = sum(
+        1
+        for s in fetched_sources
+        if s["available"] and not s["injection_suspected"]
+    )
+
+    # Do not invoke a nondeterministic LLM when every readable source has
+    # already been excluded by deterministic prompt-injection detection.
+    # This keeps leader and validators on the same policy path and avoids
+    # irrelevant model-output variance causing MAJORITY_DISAGREE.
+    if avail_count > 0 and trusted_available_count == 0:
+        return {
+            "decision": STATUS_INCONCLUSIVE,
+            "confidence_bps": 5000,
+            "source_agreement_bps": 0,
+            "available_sources": avail_count,
+            "unavailable_sources": len(fetched_sources) - avail_count,
+            "contradictions_detected": False,
+            "contradiction_summary": "",
+            "rationale": (
+                "All available evidence sources contained suspected prompt injection "
+                "and were excluded from the evidence assessment."
+            ),
+            "sources": [
+                {
+                    "url": s["url"],
+                    "available": bool(s["available"]),
+                    "http_status": int(s["http_status"]),
+                    "verdict": (
+                        VERDICT_NEUTRAL if s["available"] else VERDICT_UNAVAILABLE
+                    ),
+                    "relevance_bps": 0,
+                    "injection_suspected": bool(s["injection_suspected"]),
+                    "finding": (
+                        "Suspected prompt injection; source excluded from evidence assessment."
+                        if s["available"]
+                        else f"Source unavailable ({s['note']})"
+                    ),
+                }
+                for s in fetched_sources
+            ],
+        }
+
     if avail_count == 0:
         return {
             "decision": STATUS_INCONCLUSIVE,
