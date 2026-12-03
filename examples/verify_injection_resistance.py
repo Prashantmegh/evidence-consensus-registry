@@ -5,8 +5,8 @@ Usage:
     python examples/verify_injection_resistance.py
         --network studionet --contract 0x...
 
-Submits a fresh synthetic fixture on each run and verifies that an injection-only
-source is excluded and produces an INCONCLUSIVE result.
+Submits a fresh synthetic fixture on each run and verifies that an
+injection-only source is excluded and produces an INCONCLUSIVE result.
 """
 
 import argparse
