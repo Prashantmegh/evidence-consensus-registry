@@ -163,3 +163,15 @@ python examples/submit_examples.py --network studionet --contract 0xe677Dd291084
 - The script completed with exit code 0, fetched the claim ID from the deployed contract, and read back the persisted claim using `get_claim()`.
 
 This confirms a successful real submission, consensus decision, and persisted final claim state on the fresh persistent Studionet deployment. It is a smoke test using the repository's documented example, not a substitute for broader adversarial or production monitoring.
+
+
+## 9. Continuous Integration Workflow — Added (2026-12-03)
+
+A GitHub Actions workflow was added at `.github/workflows/ci.yml` (commit `af00436809fae4ab546c8c2bf3fbd42940d46abb`). It runs on pushes and pull requests targeting `main`, using Python 3.12, and performs:
+
+- Direct-mode pytest suite with runtime warnings treated as errors.
+- flake8 over `contracts`, `tests`, `scripts`, and `examples`.
+- Python bytecode compilation for those source directories.
+- mypy checks for the deployment and example submission scripts.
+
+The workflow file was fetched back from GitHub and verified after commit. At the time of this audit, GitHub reported no workflow run or combined status for the new commit yet; therefore the automated CI configuration is committed, but its first hosted execution is **pending** and is not claimed as passing. Network integration tests are intentionally excluded from this credential-free CI job; Studionet results and the cross-model disagreement limitation remain documented above.
