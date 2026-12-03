@@ -14,6 +14,8 @@ DEFAULT_TX_WAIT_INTERVAL_MS = 3000
 DEFAULT_TX_WAIT_RETRIES = 60
 DEFAULT_PAGE_SIZE = 10
 DEFAULT_RECENT_ACTIVITY_LIMIT = 10
+DEFAULT_MAX_SUBMISSIONS_PER_HOUR = 10
+DEFAULT_MIN_SUBMIT_COOLDOWN_SECONDS = 10
 
 GITHUB_REPO_URL = "https://github.com/Prashantmegh/verity-protocol"
 
@@ -90,6 +92,8 @@ class DashboardConfig:
     page_size: int
     recent_activity_limit: int
     allow_unauthenticated_remote_writes: bool
+    max_submissions_per_hour: int = DEFAULT_MAX_SUBMISSIONS_PER_HOUR
+    min_submit_cooldown_seconds: int = DEFAULT_MIN_SUBMIT_COOLDOWN_SECONDS
 
     @property
     def has_signing_key(self) -> bool:
@@ -177,6 +181,18 @@ def load_config() -> DashboardConfig:
         max_val=50,
     )
     allow_remote_writes = _parse_bool_env("VERITY_ALLOW_UNAUTHENTICATED_REMOTE_WRITES", False)
+    max_submissions_per_hour = _parse_int_env(
+        "VERITY_MAX_SUBMISSIONS_PER_HOUR",
+        DEFAULT_MAX_SUBMISSIONS_PER_HOUR,
+        min_val=1,
+        max_val=1000,
+    )
+    min_submit_cooldown_seconds = _parse_int_env(
+        "VERITY_MIN_SUBMIT_COOLDOWN_SECONDS",
+        DEFAULT_MIN_SUBMIT_COOLDOWN_SECONDS,
+        min_val=0,
+        max_val=3600,
+    )
 
     return DashboardConfig(
         network_name=network_name,
@@ -192,4 +208,6 @@ def load_config() -> DashboardConfig:
         page_size=page_size,
         recent_activity_limit=recent_limit,
         allow_unauthenticated_remote_writes=allow_remote_writes,
+        max_submissions_per_hour=max_submissions_per_hour,
+        min_submit_cooldown_seconds=min_submit_cooldown_seconds,
     )

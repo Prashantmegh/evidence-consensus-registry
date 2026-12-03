@@ -1,4 +1,4 @@
-"""Paginated Claim Explorer, ID/submitter search, detail view, and registry stats."""
+"""Simple verified-claim browser plus Advanced/Developer registry explorer."""
 
 from __future__ import annotations
 
@@ -10,14 +10,124 @@ from components.result_view import render_verification_result
 from services.claim_service import ClaimService, ValidationError
 from services.genlayer_client import GenLayerServiceError
 
+_SIMPLE_OUTCOME_FILTERS: dict[str, str | None] = {
+    "All outcomes": None,
+    "Supported (ACCEPTED)": "ACCEPTED",
+    "Contradicted (REJECTED)": "REJECTED",
+    "Unable to Confirm (INCONCLUSIVE)": "INCONCLUSIVE",
+}
 
-def render_explorer_tab(
+_SIMPLE_BADGES: dict[str, str] = {
+    "ACCEPTED": "Supported",
+    "REJECTED": "Contradicted",
+    "INCONCLUSIVE": "Unable to Confirm",
+    "PENDING": "Awaiting Check",
+}
+
+
+def _render_simple_explorer(
+    service: ClaimService,
+    claims_snapshot: list[dict[str, Any]],
+    stats: dict[str, Any] | None,
+    default_page_size: int,
+) -> None:
+    st.subheader("Explore Verified Claims")
+    st.write("Browse statements already checked on Verity or search by topic.")
+
+    total_claims = int(stats.get("total_claims", 0)) if stats else len(claims_snapshot)
+    if total_claims == 0 and not claims_snapshot:
+        st.info("No verified statements have been recorded yet. Check the first one in Verify a Claim!")
+        return
+
+    col_kw, col_filter = st.columns([2, 1])
+    with col_kw:
+        keyword = st.text_input(
+            "Search by keyword",
+            placeholder="e.g., IANA, bridge, audit, treasury...",
+            key="simple_explorer_keyword",
+        ).strip().lower()
+    with col_filter:
+        outcome_label = st.selectbox(
+            "Outcome filter",
+            options=list(_SIMPLE_OUTCOME_FILTERS.keys()),
+            key="simple_explorer_outcome",
+        )
+    target_status = _SIMPLE_OUTCOME_FILTERS[outcome_label]
+
+    loaded_claims = list(claims_snapshot)
+    if total_claims > len(loaded_claims):
+        if "simple_explorer_page" not in st.session_state:
+            st.session_state["simple_explorer_page"] = 1
+        page_size = max(1, min(default_page_size, 100))
+        total_pages = max(1, (total_claims + page_size - 1) // page_size)
+        curr_page = min(max(1, int(st.session_state["simple_explorer_page"])), total_pages)
+        st.session_state["simple_explorer_page"] = curr_page
+
+        p1, p2, p3 = st.columns([1, 2, 1])
+        with p1:
+            if st.button("Previous", disabled=curr_page <= 1, key="simple_prev_btn"):
+                st.session_state["simple_explorer_page"] = curr_page - 1
+                st.rerun()
+        with p2:
+            st.write(f"Page {curr_page} of {total_pages}")
+        with p3:
+            if st.button("Next", disabled=curr_page >= total_pages, key="simple_next_btn"):
+                st.session_state["simple_explorer_page"] = curr_page + 1
+                st.rerun()
+
+        offset = max(0, total_claims - (curr_page * page_size))
+        limit = min(page_size, total_claims - (curr_page - 1) * page_size)
+        try:
+            page_ids = service.list_claim_ids(offset=offset, limit=max(1, limit))
+            loaded_claims = [service.get_claim(cid) for cid in reversed(page_ids)]
+        except (ValidationError, GenLayerServiceError) as exc:
+            st.error(f"Could not load additional claims: {exc}")
+
+    filtered = [
+        c
+        for c in loaded_claims
+        if (target_status is None or c.get("status") == target_status)
+        and (
+            not keyword
+            or keyword in str(c.get("claim_text", "")).lower()
+            or keyword in str(c.get("rationale", "")).lower()
+        )
+    ]
+
+    if not filtered:
+        st.info("No matching verified statements were found on this page.")
+        return
+
+    option_map: dict[str, dict[str, Any]] = {}
+    for idx, item in enumerate(filtered, start=1):
+        status_code = str(item.get("status", "UNKNOWN"))
+        badge = _SIMPLE_BADGES.get(status_code, status_code)
+        text = str(item.get("claim_text", ""))
+        short = text if len(text) <= 95 else text[:92] + "..."
+        label = f"{idx}. [{badge}] {short}"
+        option_map[label] = item
+
+    selected_label = st.selectbox(
+        f"Select a statement ({len(filtered)} shown)",
+        options=list(option_map.keys()),
+        key="simple_explorer_select",
+    )
+    selected_claim = option_map[selected_label]
+    if st.button("View Result", type="primary", key="simple_explorer_open_btn"):
+        st.session_state["simple_selected_claim_id"] = selected_claim.get("claim_id", "")
+
+    active_id = st.session_state.get("simple_selected_claim_id") or selected_claim.get("claim_id")
+    active_claim = next((c for c in filtered if c.get("claim_id") == active_id), selected_claim)
+    st.divider()
+    render_verification_result(active_claim, advanced_mode=False)
+
+
+def _render_advanced_explorer(
     service: ClaimService,
     stats: dict[str, Any] | None,
-    default_page_size: int = 10,
+    default_page_size: int,
 ) -> None:
-    """Render claim search, paginated registry listing, detail inspection, and stats."""
-    st.subheader("Claim Explorer & Registry Audit")
+    st.subheader("Developer Claim Explorer & Registry Audit")
 
     if "explorer_page" not in st.session_state:
         st.session_state["explorer_page"] = 1
@@ -127,14 +237,28 @@ def render_explorer_tab(
         st.subheader(f"Claim Detail: {selected_id}")
         try:
             claim = service.get_claim(selected_id)
-            # Also query dedicated assessments endpoint for API parity verification.
             assessments = service.get_claim_assessments(selected_id)
             if assessments and not claim.get("source_assessments"):
                 claim["source_assessments"] = assessments
-            render_verification_result(claim)
+            render_verification_result(claim, advanced_mode=True)
         except (ValidationError, GenLayerServiceError) as exc:
             st.error(f"Unable to load claim `{selected_id}`: {exc}")
 
     if stats is not None:
         with st.expander("Registry Statistics (On-Chain State)"):
             st.json(stats)
+
+
+def render_explorer_tab(
+    service: ClaimService,
+    claims_snapshot: list[dict[str, Any]],
+    stats: dict[str, Any] | None,
+    default_page_size: int = 10,
+    *,
+    advanced_mode: bool = False,
+) -> None:
+    """Render either the Simple Verified-Claims browser or the Advanced Developer explorer."""
+    if advanced_mode:
+        _render_advanced_explorer(service, stats, default_page_size)
+    else:
+        _render_simple_explorer(service, claims_snapshot, stats, default_page_size)

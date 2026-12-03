@@ -15,11 +15,17 @@ from config import DEFAULT_CONTRACT_ADDRESS, DashboardConfig, load_config
 from services.claim_service import (
     ClaimService,
     InsufficientBalanceError,
+    RateLimitExceededError,
     RegistryPausedError,
+    SubmissionRateLimiter,
     ValidationError,
+    build_default_evaluation_criteria,
     compute_content_fingerprint,
+    describe_claim_outcome,
     normalize_claim_record,
     parse_evidence_urls_text,
+    parse_urls_from_guided_fields,
+    summarize_sources_by_stance,
     validate_claim_submission,
 )
 from services.genlayer_client import (
@@ -500,23 +506,45 @@ def test_streamlit_app_renders_read_only_and_auth_gate(monkeypatch):
             return_value=_FakeAccount("0x" + ("88" * 20)),
         ),
     ):
+        # 1. Default Ordinary-User (Simple) Mode
         at = AppTest.from_file(app_path, default_timeout=15)
         at.run()
         assert not at.exception
-        titles = [t.value for t in at.title]
-        assert "Verity Protocol" in titles
+        assert "Verity Protocol" in [t.value for t in at.title]
         metric_labels = {m.label: m.value for m in at.metric}
-        assert metric_labels["Total Claims"] == "1"
-        assert metric_labels["Inconclusive"] == "1"
+        assert metric_labels["Total Checked"] == "1"
+        assert metric_labels["Unable to Confirm"] == "1"
 
-        # Inspect claim in Explorer tab -> should show INCONCLUSIVE warning (not acceptance)
-        at.button(key="explorer_inspect_btn").click().run()
+        # Guided verification fields are plain-language and require no manual criteria
+        area_labels = [a.label for a in at.text_area]
+        input_labels = [i.label for i in at.text_input]
+        assert any("What do you want to verify?" in lbl for lbl in area_labels)
+        assert any("Source URL" in lbl for lbl in input_labels)
+        assert not any("evaluation criteria" in lbl.lower() for lbl in area_labels)
+        assert not any("Claim ID" in lbl for lbl in input_labels)
+
+        # Open claim in Simple Explore Verified Claims view
+        at.button(key="simple_explorer_open_btn").click().run()
         assert not at.exception
         warnings_text = "\n".join(w.value for w in at.warning)
         assert "INCONCLUSIVE is never an acceptance" in warnings_text
-        assert "Prompt-injection signatures were detected" in warnings_text
+        assert "Untrusted Instructions Excluded" in warnings_text
+        captions_text = "\n".join(c.value for c in at.caption)
+        assert "not guaranteed truth" in captions_text
 
-        # Auth gate enabled when VERITY_DASHBOARD_ACCESS_TOKEN is configured
+        # 2. Switch to Advanced / Developer Mode
+        at.toggle(key="verity_advanced_mode").set_value(True).run()
+        assert not at.exception
+        adv_area_labels = [a.label for a in at.text_area]
+        adv_input_labels = [i.label for i in at.text_input]
+        assert any("Custom evaluation criteria" in lbl for lbl in adv_area_labels)
+        assert any("Search by Claim ID" in lbl for lbl in adv_input_labels)
+
+        at.button(key="explorer_inspect_btn").click().run()
+        assert not at.exception
+        assert "Developer & Audit Details" in [s.value for s in at.subheader]
+
+        # 3. Auth gate enabled when VERITY_DASHBOARD_ACCESS_TOKEN is configured
         monkeypatch.setenv("VERITY_DASHBOARD_ACCESS_TOKEN", "op-passcode-123")
         at_auth = AppTest.from_file(app_path, default_timeout=15)
         at_auth.run()
@@ -524,3 +552,137 @@ def test_streamlit_app_renders_read_only_and_auth_gate(monkeypatch):
         assert len(at_auth.text_input) == 1
         assert "private key" in at_auth.text_input[0].label.lower()
         assert "never" in at_auth.text_input[0].label.lower()
+
+
+def test_guided_criteria_stance_grouping_and_rate_limiter():
+    short_crit = build_default_evaluation_criteria(
+        "IANA maintains example.org for documentation.",
+        preset_key="announcement",
+    )
+    assert 10 <= len(short_crit) <= 2000
+    assert "official release notes" in short_crit.lower()
+
+    long_claim = "A" * 2000
+    long_crit = build_default_evaluation_criteria(long_claim, preset_key="general")
+    assert 10 <= len(long_crit) <= 2000
+
+    combined_urls = parse_urls_from_guided_fields(
+        "https://example.org/",
+        "https://www.iana.org/domains/reserved\n",
+    )
+    assert combined_urls == ["https://example.org/", "https://www.iana.org/domains/reserved"]
+
+    mixed_claim = _sample_claim("ecr-000003-3333333333", status="INCONCLUSIVE", confidence_bps=5000)
+    mixed_claim["source_assessments"] = [
+        {
+            "url": "https://a.example.org/",
+            "available": True,
+            "http_status": 200,
+            "verdict": "SUPPORTS",
+            "relevance_bps": 9000,
+            "injection_suspected": False,
+            "finding": "Supports.",
+        },
+        {
+            "url": "https://b.example.org/",
+            "available": True,
+            "http_status": 200,
+            "verdict": "REFUTES",
+            "relevance_bps": 9000,
+            "injection_suspected": False,
+            "finding": "Contradicts.",
+        },
+        {
+            "url": "https://c.example.org/",
+            "available": False,
+            "http_status": 404,
+            "verdict": "UNAVAILABLE",
+            "relevance_bps": 0,
+            "injection_suspected": False,
+            "finding": "Not found.",
+        },
+        {
+            "url": "https://d.example.org/",
+            "available": True,
+            "http_status": 200,
+            "verdict": "NEUTRAL",
+            "relevance_bps": 0,
+            "injection_suspected": True,
+            "finding": "Excluded injection.",
+        },
+    ]
+    grouped = summarize_sources_by_stance(mixed_claim)
+    assert len(grouped["supporting"]) == 1
+    assert len(grouped["contradicting"]) == 1
+    assert len(grouped["unavailable"]) == 1
+    assert len(grouped["neutral_or_excluded"]) == 1
+
+    headline, desc = describe_claim_outcome("INCONCLUSIVE")
+    assert "Unable to Confirm" in headline
+    assert "never an acceptance" in desc
+
+    limiter = SubmissionRateLimiter(max_per_hour=2, min_cooldown_seconds=5)
+    limiter.check_and_record(now=100.0)
+    with pytest.raises(RateLimitExceededError, match="wait"):
+        limiter.check_and_record(now=102.0)
+    limiter.check_and_record(now=106.0)
+    with pytest.raises(RateLimitExceededError, match="Hourly submission limit"):
+        limiter.check_and_record(now=120.0)
+
+
+def test_guided_simple_submission_auto_generates_criteria(monkeypatch):
+    sdk = _FakeGenLayerSDKClient()
+    stored = _sample_claim("ecr-000004-4444444444", status="ACCEPTED")
+    lookup = {"count": 0}
+
+    def _find_fp(_args):
+        lookup["count"] += 1
+        return "" if lookup["count"] == 1 else "ecr-000004-4444444444"
+
+    sdk.read_handlers = {
+        "get_registry_stats": {
+            "total_claims": 1,
+            "pending_claims": 0,
+            "accepted_claims": 1,
+            "rejected_claims": 0,
+            "inconclusive_claims": 0,
+            "paused": False,
+            "require_https": False,
+            "max_evaluation_attempts": 5,
+            "owner": "0x" + ("11" * 20),
+        },
+        "list_claim_ids": ["ecr-000004-4444444444"],
+        "get_claim": stored,
+        "get_claim_assessments": stored["source_assessments"],
+        "claim_exists": True,
+        "get_claims_by_submitter": [],
+        "find_claim_by_fingerprint": _find_fp,
+    }
+
+    app_path = str(Path(__file__).resolve().parent.parent / "app.py")
+    monkeypatch.setenv("GENLAYER_PRIVATE_KEY", "0x" + ("aa" * 32))
+    monkeypatch.delenv("VERITY_DASHBOARD_ACCESS_TOKEN", raising=False)
+    st.cache_resource.clear()
+    st.cache_data.clear()
+
+    with (
+        patch("services.genlayer_client.create_client", return_value=sdk),
+        patch(
+            "services.genlayer_client.create_account",
+            return_value=_FakeAccount("0x" + ("77" * 20)),
+        ),
+    ):
+        at = AppTest.from_file(app_path, default_timeout=15)
+        at.run()
+        assert not at.exception
+        at.text_area(key="submit_claim_text").set_value(
+            "IANA maintains example.org specifically for illustrative documentation."
+        )
+        at.text_input(key="submit_primary_url").set_value("https://www.iana.org/domains/reserved")
+        at.button[1].click().run()  # Verify Statement form submit button (after Refresh button)
+        assert not at.exception
+        assert len(sdk.write_calls) == 1
+        sent_args = sdk.write_calls[0]["args"]
+        assert sent_args[1] == ["https://www.iana.org/domains/reserved"]
+        assert "Evaluate whether accessible evidence confirms" in sent_args[2]
+        assert any("Supported by Checked Sources (ACCEPTED)" in s.value for s in at.success)

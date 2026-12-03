@@ -91,15 +91,18 @@ This is a successful live smoke test of one accepted multi-source claim. It shou
 
 ## 4. Web Dashboard Demo (`app.py`)
 
-In addition to the CLI script below, Verity Protocol includes a modular Streamlit dashboard (`app.py`, `config.py`, `services/`, `components/`) connected to `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`:
+In addition to the CLI script below, Verity Protocol includes an ordinary-user-friendly Streamlit dashboard (`app.py`) connected to `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`:
 
 1. **Read-only live demo (no private key required):**
    ```powershell
    python -m pip install -r requirements-dashboard.txt
    python -m streamlit run app.py
    ```
-   Open `http://127.0.0.1:8501` to inspect live Studionet RPC status, KPI counters (`Total`, `Accepted`, `Rejected`, `Inconclusive`), `Recent Activity`, and `Claim Explorer` (look up `ecr-000001-86f7647dc2` (`ACCEPTED`) or `ecr-000002-0ac5731172` (`INCONCLUSIVE`, prompt-injection flagged)).
-2. **Authenticated submission demo:** Set `$env:GENLAYER_PRIVATE_KEY="0xYOUR_FUNDED_STUDIONET_KEY"` in PowerShell before launching `streamlit run app.py`. Submit a new factual claim with 1–10 public URLs and evaluation criteria; the dashboard runs SSRF/input validation, checks duplicate fingerprints via `find_claim_by_fingerprint`, estimates fees, and displays the transaction hash, lifecycle, and per-source verdicts.
+   Open `http://127.0.0.1:8501`:
+   - By default, the app opens in **Simple Mode** with **Verify a Claim**, **Explore Verified Claims**, and **Recent Activity**.
+   - In **Explore Verified Claims**, filter by outcome or keyword and click **View Result** to read plain-language verdicts, validator reasoning, confidence/agreement notes, and source groupings (**Supporting**, **Contradicting**, **Unavailable**, **Excluded**) without needing Claim IDs.
+   - Toggle **Advanced / Developer Mode** in the top bar whenever you want Claim ID lookup, submitter search, custom evaluation criteria, registry statistics, or raw on-chain JSON.
+2. **Guided verification submission demo (local funded wallet):** Set `$env:GENLAYER_PRIVATE_KEY="0xYOUR_FUNDED_STUDIONET_KEY"` in PowerShell before launching `python -m streamlit run app.py`. In **Verify a Claim**, answer **"What do you want to verify?"**, paste a public **Source URL**, choose the source type, and click **Verify Statement**. Verity automatically generates evaluation criteria, enforces SSRF/duplicate/rate-limit checks, estimates fees, and displays the plain-language result.
 
 ---
 

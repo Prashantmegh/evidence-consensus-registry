@@ -33,14 +33,14 @@ def _get_service(
 
 
 def _enforce_dashboard_auth(cfg: DashboardConfig) -> bool:
-    """Protect hosted deployments with a server-configured access passcode (never a wallet key)."""
+    """Protect hosted deployments with a server-configured operator passcode (never a wallet key)."""
     if not cfg.requires_dashboard_auth:
         return True
     if st.session_state.get("verity_auth_ok"):
         return True
 
     st.title("Verity Protocol")
-    st.info("This dashboard requires a server-configured operator access token.")
+    st.info("This hosted dashboard requires a server-configured operator passcode.")
     with st.form("dashboard_auth_form"):
         entered = st.text_input(
             "Operator Access Token (server passcode, never a wallet private key)",
@@ -88,8 +88,8 @@ def main() -> None:
 
     if cfg.remote_signing_blocked:
         st.warning(
-            "Server is configured with a non-localhost bind address and no "
-            "`VERITY_DASHBOARD_ACCESS_TOKEN`. Unauthenticated write signing is blocked."
+            "Server is configured for non-localhost access without `VERITY_DASHBOARD_ACCESS_TOKEN`. "
+            "Public write submissions are blocked until authentication, HTTPS, and rate limiting are active."
         )
 
     try:
@@ -100,7 +100,7 @@ def main() -> None:
             cfg.has_signing_key,
         )
     except GenLayerServiceError as exc:
-        st.error(f"Failed to initialize GenLayer client: {exc}")
+        st.error(f"Failed to initialize Verity network client: {exc}")
         st.stop()
         return
 
@@ -110,23 +110,28 @@ def main() -> None:
         f"{cfg.network_name}:{cfg.contract_address}:{cfg.has_signing_key}",
     )
 
-    render_header_and_metrics(status, stats)
+    advanced_mode = render_header_and_metrics(status, stats)
 
-    tab_submit, tab_explore, tab_recent = st.tabs(
-        ["Submit Claim", "Claim Explorer", "Recent Activity"]
+    tab_verify, tab_explore, tab_recent = st.tabs(
+        ["Verify a Claim", "Explore Verified Claims", "Recent Activity"]
     )
-    with tab_submit:
-        render_submit_tab(service, status)
+    with tab_verify:
+        render_submit_tab(service, status, advanced_mode=advanced_mode)
     with tab_explore:
-        render_explorer_tab(service, stats, default_page_size=cfg.page_size)
+        render_explorer_tab(
+            service,
+            recent_claims,
+            stats,
+            default_page_size=cfg.page_size,
+            advanced_mode=advanced_mode,
+        )
     with tab_recent:
-        render_recent_activity(recent_claims)
+        render_recent_activity(recent_claims, advanced_mode=advanced_mode)
 
     st.divider()
     st.caption(
-        "Verity Protocol reports decentralized consensus evidence assessments, not guaranteed "
-        "truth. Signing keys are read strictly from server environment variables and are never "
-        "requested in the browser."
+        "Verity Protocol presents multi-validator assessments of linked public sources, not guaranteed "
+        "truth. Signing keys stay strictly on the server and are never requested in the browser."
     )
 
 

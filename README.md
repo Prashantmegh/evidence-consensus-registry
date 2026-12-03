@@ -83,10 +83,14 @@ Verity Protocol includes a modular Streamlit web dashboard (`app.py`, `config.py
 
 ### Features
 
-- **Registry Overview & Health:** Network/RPC status, contract flags (`paused`, `require_https`, max attempts), server signing wallet indicator & GEN balance, KPI counters (`Total`, `Accepted`, `Rejected`, `Inconclusive`, `Pending`), and **Recent Verification Activity**.
-- **Submit & Evaluate Claim:** Validates claims (10–2000 chars), evidence URLs (1–10 URLs with SSRF filtering), and criteria; checks duplicate fingerprints (`find_claim_by_fingerprint`) before transaction submission; estimates network fees; displays transaction hash, consensus lifecycle, Claim ID, and full verification output.
-- **Verification Results:** Renders `ACCEPTED`, `REJECTED`, and `INCONCLUSIVE` outcomes cleanly (never presenting `INCONCLUSIVE` as `ACCEPTED`), confidence %, source agreement %, available/unavailable counts, contradiction summary, validator rationale, and per-source assessments with prompt-injection indicators (`FLAGGED` vs `Clean`).
-- **Claim Explorer:** Search by Claim ID (`claim_exists` / `get_claim` / `get_claim_assessments`), filter by submitter address (`get_claims_by_submitter`), paginate registered claims (`list_claim_ids`), and inspect registry statistics (`get_registry_stats`).
+**Simple Mode (Default for Ordinary Users):**
+- **Clean Home Page:** Shows connection status, plain-language totals (`Total Checked`, `Supported`, `Contradicted`, `Unable to Confirm`), and three focused tabs: **Verify a Claim**, **Explore Verified Claims**, and **Recent Activity**.
+- **Guided Verification Flow:** Ask *"What do you want to verify?"*, paste a public **Source URL** (plus optional extra links), and choose the source type — Verity automatically generates clear evaluation criteria behind the scenes.
+- **Plain-Language Results Page:** Explains `ACCEPTED` ("Supported"), `REJECTED` ("Contradicted"), and `INCONCLUSIVE` ("Unable to Confirm or Disprove — never an acceptance"), shows confidence and source-agreement percentages honestly, groups sources into **Supporting**, **Contradicting**, **Unavailable**, and **Excluded** lists, explains validator reasoning, and notes that results are evidence assessments rather than guaranteed truth.
+- **Explore Verified Claims & Recent Activity:** Browse checked statements in plain English, filter by keyword or outcome, and view detailed source breakdowns without needing technical IDs.
+
+**Advanced / Developer Mode (Optional Top-Right Toggle):**
+- Reveals custom evaluation criteria overrides, duplicate SHA-256 fingerprint pre-checks, Claim ID lookup (`claim_exists`, `get_claim`, `get_claim_assessments`), submitter address filtering (`get_claims_by_submitter`), raw paginated `list_claim_ids(offset, limit)` controls, `get_registry_stats()` telemetry, transaction hashes, and raw on-chain JSON records.
 
 ### Installation & Configuration
 
@@ -98,11 +102,12 @@ Python 3.12+ is recommended.
 | `VERITY_CONTRACT_ADDRESS` | `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` | Deployed `EvidenceConsensusRegistry` address |
 | `GENLAYER_PRIVATE_KEY` | Unset (Read-Only) | Optional server-side `0x` key to enable submitting claims |
 | `VERITY_DASHBOARD_ACCESS_TOKEN` | Unset | Optional operator passcode gating hosted dashboard access |
+| `VERITY_MAX_SUBMISSIONS_PER_HOUR` / `VERITY_MIN_SUBMIT_COOLDOWN_SECONDS` | `10` / `10` | Server-side submission rate limit and cooldown guard |
 | `VERITY_TX_WAIT_INTERVAL_MS` / `VERITY_TX_WAIT_RETRIES` | `3000` / `60` | Receipt polling cadence (`180s` default wait window) |
 
-### Windows PowerShell Setup & Startup
+### Windows PowerShell Setup & Startup (Ordinary Users)
 
-1. Clone the repository and install dashboard dependencies:
+1. Download or clone the repository and install dashboard dependencies:
 
    ```powershell
    git clone https://github.com/Prashantmegh/verity-protocol.git
@@ -110,27 +115,31 @@ Python 3.12+ is recommended.
    python -m pip install -r requirements-dashboard.txt
    ```
 
-2. **(Optional — Read-Only Explorer works without a key)** Set a funded Studionet private key in your terminal session to enable live claim submissions:
+2. **(Optional — Read-Only Mode works immediately without any key)** Only if you are running your own local instance and want to submit live claim checks, set a funded Studionet private key in your server terminal:
 
    ```powershell
    $env:GENLAYER_PRIVATE_KEY="0xYOUR_FUNDED_STUDIONET_PRIVATE_KEY"
    ```
 
-3. Start the dashboard (bound to `127.0.0.1:8501` by `.streamlit/config.toml`):
+3. Start the local dashboard (bound strictly to `127.0.0.1:8501` by `.streamlit/config.toml`):
 
    ```powershell
    python -m streamlit run app.py
    ```
 
-4. Open `http://127.0.0.1:8501` in your browser.
+4. Open `http://127.0.0.1:8501` in your web browser:
+   - Use **Explore Verified Claims** or **Recent Activity** right away to read existing checks.
+   - Use **Verify a Claim** to enter a statement and a public web link (no manual criteria needed).
+   - Flip **Advanced / Developer Mode** in the top bar only when you want Claim IDs, raw criteria editing, or registry audit tables.
 
 ### Dashboard Security Notes
 
 - Signing keys are read strictly from server environment variables (`GENLAYER_PRIVATE_KEY`) and are never requested through browser inputs or committed to Git.
-- Without `GENLAYER_PRIVATE_KEY`, the dashboard starts safely in **Read-Only Mode** (Submit button disabled; Claim Explorer and Recent Activity enabled).
-- `.streamlit/config.toml` binds the server to `127.0.0.1` by default, and unauthenticated remote writes are blocked in code if bound non-locally.
+- Without `GENLAYER_PRIVATE_KEY`, the dashboard starts safely in **Read-Only Browsing Mode** (**Explore Verified Claims** and **Recent Activity** active; live submissions disabled).
+- Server-side rate limiting (`VERITY_MAX_SUBMISSIONS_PER_HOUR`, `VERITY_MIN_SUBMIT_COOLDOWN_SECONDS`), duplicate fingerprint checks, and session-level double-click guards protect against accidental or abusive repeat submissions.
+- `.streamlit/config.toml` binds the server to `127.0.0.1` by default, and unauthenticated non-localhost writes are blocked automatically unless operator auth (`VERITY_DASHBOARD_ACCESS_TOKEN`), HTTPS, and rate limiting are configured.
 - Administrative contract actions (`set_paused`) are not exposed in the UI.
-- See [DEPLOYMENT.md](DEPLOYMENT.md#6-web-dashboard--public-hosting--production-readiness) for HTTPS, secret manager, and authentication requirements before public hosting.
+- See [DEPLOYMENT.md](DEPLOYMENT.md#6-web-dashboard--public-hosting--production-readiness) for HTTPS, secret manager, authentication, and rate-limiting requirements before public hosting.
 
 ### Dashboard Troubleshooting
 
