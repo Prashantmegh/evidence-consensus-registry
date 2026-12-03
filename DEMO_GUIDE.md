@@ -24,7 +24,7 @@ The final outcome is one of:
 | --- | --- |
 | Network | GenLayer Studio `studionet` |
 | Chain ID | `61999` |
-| Current persistent contract | `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726` |
+| Current persistent contract | `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb` |
 | Deployment transaction | `0xf30aaeb792d9be48ad200c6a6b8df52aaea79237810fe6379d8daa05328255cb` |
 | Deployment lifecycle | `finalized / accepted` |
 | Initial registry state | Read-back succeeded; zero claims; unpaused |
@@ -94,7 +94,7 @@ This is a successful live smoke test of one accepted multi-source claim. It shou
 From the repository root, with Python 3.12+ and the documented dependencies installed:
 
 ```powershell
-python examples/submit_examples.py --network studionet --contract 0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726 --index 0
+python examples/submit_examples.py --network studionet --contract 0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb --index 0
 ```
 
 The script:
@@ -136,7 +136,7 @@ These are risk-reduction controls, not a guarantee that external evidence is alw
 - Follow-up verification reported for the merged hardening branch recorded **25 direct tests passed**, static checks passed, focused Studionet integration **1/1 passed**, and full Studionet integration **3/3 passed**.
 - A separate later Studionet re-verification run recorded **2/3 integration tests passing**. Part 2 of the synthetic prompt-injection scenario ended in `MAJORITY_DISAGREE` across heterogeneous validator models. This limitation is documented in `FINAL_AUDIT.md`.
 - The fresh persistent contract deployment and the accepted-claim smoke test described above both succeeded.
-- Bradbury deployment and local Docker/GenVM tooling checks remain unverified in the audit environment due to DNS/tooling limitations.
+- Bradbury deployment and local Docker Localnet remain unverified in the audit environment due to DNS/tooling limitations. The repository's GitHub Actions GenVM contract lint workflow has passed.
 
 For exact commands, test names, and historical run details, see [FINAL_AUDIT.md](FINAL_AUDIT.md). For public methods and data fields, see [API.md](API.md). For the consensus design and threat model, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
