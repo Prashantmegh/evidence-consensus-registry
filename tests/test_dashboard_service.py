@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -523,9 +524,13 @@ def test_streamlit_app_renders_read_only_and_auth_gate(monkeypatch):
         assert not any("evaluation criteria" in lbl.lower() for lbl in area_labels)
         assert not any("Claim ID" in lbl for lbl in input_labels)
 
-        # Open claim in Simple Explore Verified Claims view
+        # Open claim in Simple Explore Verified Claims view and Recent Activity
         at.button(key="simple_explorer_open_btn").click().run()
         assert not at.exception
+        at.button(key="open_recent_detail_btn").click().run()
+        assert not at.exception
+        info_text = "\n".join(i.value for i in at.info)
+        assert "Read-Only Browsing Mode" in info_text
         warnings_text = "\n".join(w.value for w in at.warning)
         assert "INCONCLUSIVE is never an acceptance" in warnings_text
         assert "Untrusted Instructions Excluded" in warnings_text
@@ -660,7 +665,8 @@ def test_guided_simple_submission_auto_generates_criteria(monkeypatch):
     }
 
     app_path = str(Path(__file__).resolve().parent.parent / "app.py")
-    monkeypatch.setenv("GENLAYER_PRIVATE_KEY", "0x" + ("aa" * 32))
+    secret_key = "0x" + ("aa" * 32)
+    monkeypatch.setenv("GENLAYER_PRIVATE_KEY", secret_key)
     monkeypatch.delenv("VERITY_DASHBOARD_ACCESS_TOKEN", raising=False)
     st.cache_resource.clear()
     st.cache_data.clear()
@@ -686,3 +692,57 @@ def test_guided_simple_submission_auto_generates_criteria(monkeypatch):
         assert sent_args[1] == ["https://www.iana.org/domains/reserved"]
         assert "Evaluate whether accessible evidence confirms" in sent_args[2]
         assert any("Supported by Checked Sources (ACCEPTED)" in s.value for s in at.success)
+
+        groups = (
+            at.title,
+            at.subheader,
+            at.markdown,
+            at.info,
+            at.success,
+            at.warning,
+            at.error,
+            at.caption,
+        )
+        all_rendered = "\n".join(str(elem.value) for group in groups for elem in group)
+        assert secret_key not in all_rendered
+        assert ("aa" * 32) not in all_rendered
+
+
+def test_app_imports_and_component_signatures():
+    import app
+    import components
+
+    for fn_name in (
+        "render_submit_tab",
+        "render_explorer_tab",
+        "render_recent_activity",
+        "render_verification_result",
+    ):
+        comp_fn = getattr(components, fn_name)
+        assert "advanced_mode" in inspect.signature(comp_fn).parameters
+
+    assert app.render_header_and_metrics is components.render_header_and_metrics
+    assert app.render_submit_tab is components.render_submit_tab
+    assert app.render_explorer_tab is components.render_explorer_tab
+    assert app.render_recent_activity is components.render_recent_activity
+
+
+def test_streamlit_app_unmocked_graceful_render_when_rpc_offline(monkeypatch):
+    """Verify unmocked app.py imports, runs all tabs cleanly, and never leaks secrets."""
+    app_path = str(Path(__file__).resolve().parent.parent / "app.py")
+    monkeypatch.delenv("GENLAYER_PRIVATE_KEY", raising=False)
+    monkeypatch.delenv("VERITY_DASHBOARD_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("VERITY_NETWORK", "localnet")
+    monkeypatch.setenv("VERITY_RPC_URL", "http://127.0.0.1:19999")
+    st.cache_resource.clear()
+    st.cache_data.clear()
+
+    at = AppTest.from_file(app_path, default_timeout=15)
+    at.run()
+    assert not at.exception
+    assert "Verity Protocol" in [t.value for t in at.title]
+    subheaders = [s.value for s in at.subheader]
+    assert "Verify a Claim" in subheaders
+    assert "Explore Verified Claims" in subheaders
+    assert "Recent Activity" in subheaders
+    assert any("Read-Only Browsing Mode" in i.value for i in at.info)
