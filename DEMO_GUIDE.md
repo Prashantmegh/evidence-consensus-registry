@@ -1,10 +1,10 @@
-# Demo Guide — Evidence Consensus Registry
+# Demo Guide — Verity Protocol
 
 This guide is a short reviewer walkthrough for the deployed GenLayer Intelligent Contract. It covers the problem, the consensus flow, the verified live transaction, and how to reproduce the example.
 
 ## 1. Project in one minute
 
-**Evidence Consensus Registry** is a reusable evidence-verification primitive for GenLayer Intelligent Contracts.
+**Verity Protocol** is a reusable evidence-verification primitive for GenLayer Intelligent Contracts.
 
 A caller submits:
 1. A factual claim.
@@ -142,7 +142,7 @@ For exact commands, test names, and historical run details, see [FINAL_AUDIT.md]
 
 ## 8. Suggested closing statement
 
-> Evidence Consensus Registry demonstrates how GenLayer can turn public off-chain evidence into a consensus-backed on-chain claim record. The leader and validators independently retrieve and assess sources, deterministic security rules constrain unsafe or injection-flagged evidence, and the registry persists the result only after consensus succeeds. The current Studionet deployment has completed a live accepted-claim smoke test with successful persisted-state read-back.
+> Verity Protocol demonstrates how GenLayer can turn public off-chain evidence into a consensus-backed on-chain claim record. The leader and validators independently retrieve and assess sources, deterministic security rules constrain unsafe or injection-flagged evidence, and the registry persists the result only after consensus succeeds. The current Studionet deployment has completed a live accepted-claim smoke test with successful persisted-state read-back.
 
 
 ### Final adversarial verification (Studionet)
