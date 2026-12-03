@@ -83,10 +83,14 @@ The **Evidence Consensus Registry** Intelligent Contract was audited across live
    - Obtain a funded `GEN` account and run `python scripts/deploy.py --network testnet-bradbury --require-https` (or `--network testnet-clarke`) from an environment with DNS access to the target RPC.
 2. **Local Docker Studio & `genvm-lint` Pass (Optional)**:
    - Run `genvm-lint check contracts/evidence_consensus_registry.py` and `genlayer up` in a Docker-enabled environment if required by submission reviewers.
-3. **Persistent Studionet Deployment of the merged contract (Required)**:
-   - Run `python scripts/deploy.py --network studionet` from the configured local environment, verify the new deployment lifecycle and registry stats, then record its contract address and transaction hash in `SUBMISSION.md`.
+3. **Persistent Studionet Deployment of the merged contract (Completed 2026-12-03)**:
+   - Deployed from the updated `main` branch (`afb77f7`) using `python scripts/deploy.py --network studionet`.
+   - New contract: `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`.
+   - Deployment transaction: `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e`.
+   - Lifecycle: `{'state': 'finalized', 'outcome': 'accepted'}`.
+   - `get_registry_stats()` succeeded: zero initial claims, all outcome counters zero, `paused: false`, and `max_evaluation_attempts: 5`.
 4. **Final Submission**:
-   - Keep submission pending until the updated persistent deployment is verified.
+   - Persistent Studionet deployment is verified. Optional Bradbury and Docker/GenVM tooling checks remain environment-dependent.
 
 ---
 
@@ -109,3 +113,30 @@ The changes from `fix/deterministic-injection-consensus` were merged into `main`
 These results were supplied in the project verification report. They verify the branch code in ephemeral integration deployments, not the persistent contract address listed in `SUBMISSION.md`.
 
 **Deployment status:** The merged contract source has not yet been deployed as a new persistent Studionet instance. The existing address `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` still refers to the earlier contract version. A fresh persistent deployment and address/transaction update remain required before claiming the latest code is live.
+
+
+## 7. Fresh Persistent Studionet Deployment — Completed (2026-12-03)
+
+The merged contract was freshly deployed from the pulled `main` branch (local pull reported commit `afb77f7`) using:
+
+```powershell
+python scripts/deploy.py --network studionet
+```
+
+- **Network:** GenLayer Studio `studionet` (Chain ID `61999`)
+- **Deployer (ephemeral):** `0x67d00Bc0fF5ABB7731fE36CCaDE8cA34c645c6D0`
+- **New persistent contract:** `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`
+- **Deployment transaction:** `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e`
+- **Lifecycle:** `{'state': 'finalized', 'outcome': 'accepted'}`
+- **Post-deployment `get_registry_stats()`:** successful.
+  - `total_claims`, `pending_claims`, `accepted_claims`, `rejected_claims`, `inconclusive_claims`: all `0`
+  - `max_evaluation_attempts`: `5`
+  - `paused`: `false`
+  - `require_https`: `false`
+  - `owner`: `0x67d00Bc0fF5ABB7731fE36CCaDE8cA34c645c6D0`
+
+The initial deployment attempt failed because the Studio API returned a transient HTTP 503 during `eth_getBalance`. The RPC subsequently returned HTTP 200 and the retry completed successfully (exit code 0).
+
+**Address history:** The earlier deployment `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` with transaction `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa` is retained as historical and is not the current deployment. The address above is the fresh persistent deployment of the merged source.
+
+**Verification scope:** This deployment and initial state read are confirmed by the local deployment output supplied for this audit. They do not replace the separate direct and Studionet integration test results recorded above.
