@@ -15,7 +15,7 @@ The **Verity Protocol** Intelligent Contract was audited across live GenLayer St
 - **25 / 25** direct unit, security, SSRF, prompt-injection, deterministic-contradiction, and validator-rejection tests **PASSED** with `-W error::RuntimeWarning` and `cloudpickle` serialization validation enabled.
 - **Latest Studionet re-verification (`d675bca`, 2026-12-02)**: **2 / 3** `gltest` end-to-end integration tests **PASSED** on live **GenLayer `studionet`** (`https://studio.genlayer.com/api`); **1 failed** (`test_conflicting_evidence_and_prompt_injection_on_network` Part 2 `tx_i` terminated with `MAJORITY_DISAGREE` across 4 consensus rounds due to heterogeneous validator divergence `REJECTED` vs. `INCONCLUSIVE` on the synthetic `httpbin.org/base64` prompt-injected payload after Part 1 conflicting-evidence check succeeded; prior Phase 2 baseline run recorded `3 / 3` in `231.48s`).
 - **Live multi-validator consensus (`leader_fn` + `validator_fn`)**, persistent state storage (`TreeMap`, `DynArray`, `@allow_storage`), `register_claim` -> `evaluate_claim`, atomic `submit_and_evaluate_claim`, unavailable URLs (`INCONCLUSIVE`), refuted claims (`REJECTED`), conflicting evidence (`contradictions_detected=True`), prompt injection neutralization (`injection_suspected=True`), duplicate rejection, and finalized claim re-evaluation rejection were **verified on live `studionet`**.
-- **Remaining blockers / caveats**: local Docker/GenLayer CLI (`genlayer up` / `genvm-lint`) is not installed on this host, `testnet-bradbury` RPC (`rpc-bradbury.genlayer.com`) fails DNS resolution from this environment, and live Studionet Part 2 synthetic prompt-injection consensus exhibits cross-model variance (`2 / 3` on latest `d675bca` run).
+- **Remaining blockers / caveats**: local Docker/GenLayer CLI (`genlayer up`) is not installed on this host, `testnet-bradbury` RPC (`rpc-bradbury.genlayer.com`) fails DNS resolution from this environment, and live Studionet Part 2 synthetic prompt-injection consensus exhibits cross-model variance (`2 / 3` on latest `d675bca` run). The repository's GitHub Actions GenVM contract lint workflow has since passed; this does not verify local Docker Localnet.
 
 ---
 
@@ -71,7 +71,7 @@ The **Verity Protocol** Intelligent Contract was audited across live GenLayer St
 | Item | Status | Exact Reason & Evidence |
 | :--- | :--- | :--- |
 | **Testnet Bradbury (`testnet-bradbury`) Deployment** | **Blocked (Network/DNS)** | `https://rpc-bradbury.genlayer.com` failed DNS resolution (`NameResolutionError: Failed to resolve 'rpc-bradbury.genlayer.com'`). No funded testnet private key was provided. |
-| **Local Docker Localnet (`genlayer up`) & `genvm-lint`** | **Blocked (Missing Host Tooling)** | `docker`, `genlayer` CLI, and `genvm-lint` are not installed on this Windows host, and TCP `127.0.0.1:4000` is closed. |
+| **Local Docker Localnet (`genlayer up`)** | **Not verified (Missing Host Tooling)** | `docker` and `genlayer` CLI are not installed on this Windows host, and TCP `127.0.0.1:4000` is closed. The separate GitHub Actions GenVM contract lint workflow passed. |
 | **On-Chain `gl.Event` Payload Inspection via RPC** | **Unobservable on `studionet` RPC** | The contract emits `ClaimRegistered`, `ClaimEvaluated`, and `RegistryPausedChanged` via `gl.Event.emit()`, and all transactions succeeded without error. However, `studionet` `eth_getLogs` / `eth_getTransactionReceipt` only expose the `ConsensusMain` `NewTransaction` EVM log and do not surface GenVM-internal `EmitEvent` payloads. |
 | **Forced Validator Disagreement Rotation in `glsim`** | **Not Verified via `glsim` Server** | Independent `validator_fn` disagreement/rejection was thoroughly verified across 6 scenarios via `gltest.direct.VMContext.run_validator()` and observed partially via `studionet` validator `ERROR`/`idle` states (`2/5` nodes in tx `0x2bc600...`), while `glsim.consensus.run_consensus` with `1jb45...` legacy SDK layout was not completed due to `SimEngine` mock-mode isolation. |
 
@@ -81,8 +81,8 @@ The **Verity Protocol** Intelligent Contract was audited across live GenLayer St
 
 1. **External Testnet Verification (Optional if targeting `testnet-bradbury` / `testnet-clarke` instead of Studio)**:
    - Obtain a funded `GEN` account and run `python scripts/deploy.py --network testnet-bradbury --require-https` (or `--network testnet-clarke`) from an environment with DNS access to the target RPC.
-2. **Local Docker Studio & `genvm-lint` Pass (Optional)**:
-   - Run `genvm-lint check contracts/evidence_consensus_registry.py` and `genlayer up` in a Docker-enabled environment if required by submission reviewers.
+2. **Local Docker Studio Pass (Optional)**:
+   - Run `genlayer up` in a Docker-enabled environment if required by submission reviewers.
 3. **Persistent Studionet Deployment of the merged contract (Completed 2026-12-03)**:
    - Deployed from the updated `main` branch (`afb77f7`) using `python scripts/deploy.py --network studionet`.
    - New contract: `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`.
