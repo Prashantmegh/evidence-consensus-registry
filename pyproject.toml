@@ -16,6 +16,12 @@ dev = [
     "flake8>=7.0.0",
 ]
 
+[tool.setuptools]
+py-modules = ["app", "config"]
+
+[tool.setuptools.packages.find]
+include = ["contracts*", "services*", "components*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v"
