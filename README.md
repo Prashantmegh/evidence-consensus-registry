@@ -1,12 +1,12 @@
-# Evidence Consensus Registry
+# Verity Protocol
 
 **A reusable evidence-verification primitive for GenLayer Intelligent Contracts.**
 
-Evidence Consensus Registry lets an application submit a factual claim, supporting URLs, and evaluation criteria. GenLayer's non-deterministic consensus flow then has the leader and validators independently retrieve and assess the evidence. The contract compares their substantive assessments and records a consensus-backed outcome on-chain.
+Verity Protocol lets an application submit a factual claim, supporting URLs, and evaluation criteria. GenLayer's non-deterministic consensus flow then has the leader and validators independently retrieve and assess the evidence. The contract compares their substantive assessments and records a consensus-backed outcome on-chain.
 
 It is designed for workflows where an application should not rely on one centralized reviewer or one model response to decide whether submitted evidence supports a claim.
 
-- **Repository:** https://github.com/Prashantmegh/evidence-consensus-registry
+- **Repository:** https://github.com/Prashantmegh/verity-protocol
 - **Network verified:** GenLayer Studio / `studionet` (Chain ID `61999`)
 - **Current persistent contract:** `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`
 - **Deployment transaction:** `0xf30aaeb792d9be48ad200c6a6b8df52aaea79237810fe6379d8daa05328255cb`
@@ -22,7 +22,7 @@ It is designed for workflows where an application should not rely on one central
 
 Many applications need to verify off-chain facts before accepting a milestone, releasing a bounty, recording a DAO decision, or updating a registry. A single API response or centralized moderator can become a trust bottleneck.
 
-Evidence Consensus Registry provides a reusable on-chain interface for that problem:
+Verity Protocol provides a reusable on-chain interface for that problem:
 
 1. A submitter registers a claim, evidence URLs, and criteria.
 2. The leader retrieves and evaluates the evidence.
