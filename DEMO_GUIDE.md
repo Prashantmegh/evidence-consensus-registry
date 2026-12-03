@@ -25,7 +25,7 @@ The final outcome is one of:
 | Network | GenLayer Studio `studionet` |
 | Chain ID | `61999` |
 | Current persistent contract | `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726` |
-| Deployment transaction | `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e` |
+| Deployment transaction | `0xf30aaeb792d9be48ad200c6a6b8df52aaea79237810fe6379d8daa05328255cb` |
 | Deployment lifecycle | `finalized / accepted` |
 | Initial registry state | Read-back succeeded; zero claims; unpaused |
 
@@ -85,7 +85,7 @@ Both evidence sources returned HTTP 200 and were assessed as `SUPPORTS`; neither
 
 **Submission/evaluation transaction**
 
-`0xab56b862bbf7871554bddb18c4bda5dcbf4d5e616979e06dbe5d8266ba26c992`
+`0x79c580caf866b7f90b3e146788df88b11b9e9ebf8c3d9ebaa7e5cedc131f143b`
 
 This is a successful live smoke test of one accepted multi-source claim. It should not be described as proof that every possible claim or adversarial input will always reach consensus.
 

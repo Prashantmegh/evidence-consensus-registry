@@ -175,3 +175,44 @@ A GitHub Actions workflow was added at `.github/workflows/ci.yml` (commit `af004
 - mypy checks for the deployment and example submission scripts.
 
 The workflow file was fetched back from GitHub and verified after commit. At the time of this audit, GitHub reported no workflow run or combined status for the new commit yet; therefore the automated CI configuration is committed, but its first hosted execution is **pending** and is not claimed as passing. Network integration tests are intentionally excluded from this credential-free CI job; Studionet results and the cross-model disagreement limitation remain documented above.
+
+
+## 10. Latest Persistent Studionet Deployment — 2026-12-03
+
+The deterministic injection-only short-circuit fix was merged into `main` via [PR #2](https://github.com/Prashantmegh/evidence-consensus-registry/pull/2), merge commit `9bec845f4242bcebcf90210ce8590421a5d54de1`.
+
+The updated `main` source was deployed to a fresh persistent Studionet contract:
+
+- **Network:** GenLayer Studio `studionet` (Chain ID `61999`)
+- **Deployer (ephemeral):** `0x47e019Bae5c96E4CCa792FcBBABb43B3FCbdf2f6`
+- **Current persistent contract:** `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`
+- **Deployment transaction:** `0xf30aaeb792d9be48ad200c6a6b8df52aaea79237810fe6379d8daa05328255cb`
+- **Deployment lifecycle:** `decided / accepted`
+- **Initial registry stats:** read succeeded; zero claims; unpaused; max evaluation attempts 5.
+
+### Fresh deployment accepted-claim smoke test
+
+- **Example:** `accepted_multi_source_release`
+- **Transaction:** `0x79c580caf866b7f90b3e146788df88b11b9e9ebf8c3d9ebaa7e5cedc131f143b`
+- **Claim ID:** `ecr-000001-86f7647dc2`
+- **Outcome:** `ACCEPTED`
+- **Confidence / source agreement:** 10000 / 10000 bps
+- **Sources:** 2 available, both HTTP 200 and `SUPPORTS`; 0 unavailable; no contradictions.
+- **Evaluation attempts:** 1.
+- **Persistence:** `get_claim()` read-back succeeded.
+
+This confirms the latest persistent deployment's basic accepted-claim path. It is a smoke test, not a complete security certification.
+
+### Injection-only adversarial test status
+
+The merged code has a focused Studionet integration test result on its feature branch: **1 passed, 2 deselected** for `test_conflicting_evidence_and_prompt_injection_on_network`. GitHub Actions Windows CI also passed the direct-mode suite, flake8, compileall, and mypy.
+
+A new CLI verifier, `examples/verify_injection_resistance.py`, has been added to submit a fresh synthetic injection-only source directly to an existing deployment and assert:
+
+- `INCONCLUSIVE` final status
+- confidence at most 5000 bps
+- source agreement exactly 0
+- one available source flagged for injection
+- `NEUTRAL` verdict and zero relevance
+
+**Important:** The CLI verifier has been committed to the verification branch but has not yet been executed against the current persistent address above. Therefore, persistent-deployment adversarial verification remains pending and is not claimed as passed.

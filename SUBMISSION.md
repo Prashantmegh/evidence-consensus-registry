@@ -32,10 +32,10 @@ The contract includes URL and SSRF filtering, evidence normalization, prompt-inj
 The Phase 2 audit records:
 
 - Live deployment on GenLayer Studio `studionet` (Chain ID `61999`).
-- **Current persistent contract (fresh deployment, 2026-12-03):** `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`
-- **Current deployment transaction:** `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e`
+- **Current persistent contract (fresh deployment, 2026-12-03):** `0xdceB42C10642B8e6c2488Ff4F1CD1C3544Af78Cb`
+- **Current deployment transaction:** `0xf30aaeb792d9be48ad200c6a6b8df52aaea79237810fe6379d8daa05328255cb`
 - Deployment lifecycle: `finalized / accepted`; initial `get_registry_stats()` succeeded (empty registry, unpaused).
-- **Fresh-contract live smoke test (2026-12-03):** example `accepted_multi_source_release` submitted and evaluated successfully; tx `0xab56b862bbf7871554bddb18c4bda5dcbf4d5e616979e06dbe5d8266ba26c992`; claim `ecr-000001-86f7647dc2`; lifecycle `decided / accepted`; final status `ACCEPTED`, confidence and source agreement both 10000 bps, 2 available sources, 0 unavailable, 0 contradictions, and 1 evaluation attempt. The example script read the persisted claim back from the deployed contract.
+- **Fresh-contract live smoke test (2026-12-03):** example `accepted_multi_source_release` submitted and evaluated successfully; tx `0x79c580caf866b7f90b3e146788df88b11b9e9ebf8c3d9ebaa7e5cedc131f143b`; claim `ecr-000001-86f7647dc2`; lifecycle `decided / accepted`; final status `ACCEPTED`, confidence and source agreement both 10000 bps, 2 available sources, 0 unavailable, 0 contradictions, and 1 evaluation attempt. The example script read the persisted claim back from the deployed contract.
 - Historical earlier deployment: `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` (tx `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa`); this is not the current deployment.
 - Historical Phase 2 baseline direct suite: 25/25 passed.
 - Follow-up hardening branch `1e54aab1d7f509965092e6034fafed88ac998884` was verified locally: 25 direct tests passed (3 deselected), flake8/py_compile/mypy passed, focused Studionet integration 1/1 passed, and full Studionet integration 3/3 passed.
