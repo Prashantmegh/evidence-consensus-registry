@@ -32,12 +32,14 @@ The contract includes URL and SSRF filtering, evidence normalization, prompt-inj
 The Phase 2 audit records:
 
 - Live deployment on GenLayer Studio `studionet` (Chain ID `61999`).
-- Deployed contract: `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54`
-- Deployment transaction: `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa`
+- **Current persistent contract (fresh deployment, 2026-12-03):** `0xe677Dd291084ACE1487FF03c0C3b4aF3BA936726`
+- **Current deployment transaction:** `0x2d61f5b37c64794765009f5f5955b7838ec405929f6fa4f2c95e6371ba41c86e`
+- Deployment lifecycle: `finalized / accepted`; initial `get_registry_stats()` succeeded (empty registry, unpaused).
+- Historical earlier deployment: `0x16e066f60bf6db0cbC07B020A4A1CC2110352D54` (tx `0x2f02bee7715be4fcfa81da09d3a69f0f7654abd69b550735e8d713d69ee5f8aa`); this is not the current deployment.
 - Historical Phase 2 baseline direct suite: 25/25 passed.
 - Follow-up hardening branch `1e54aab1d7f509965092e6034fafed88ac998884` was verified locally: 25 direct tests passed (3 deselected), flake8/py_compile/mypy passed, focused Studionet integration 1/1 passed, and full Studionet integration 3/3 passed.
 - The hardening was merged into `main` via [PR #1](https://github.com/Prashantmegh/evidence-consensus-registry/pull/1), merge commit `c52da1bfb2ce36c1a2bf5f0ab581854b9d95cb6e`.
-- **Deployment caveat:** The listed contract address and deployment transaction above belong to the earlier contract version. A fresh persistent Studionet deployment of the merged contract is still required; do not treat the listed address as containing the deterministic prompt-injection exclusion changes.
+- **Deployment status:** The merged contract has now been freshly deployed to persistent Studionet at the current address listed above. The earlier address is retained only for deployment history.
 - Live test scenarios include accepted, rejected, inconclusive, unavailable evidence, conflicting evidence, and prompt-injection exclusion.
 
 Detailed commands, test names, transaction references, and limitations are documented in [FINAL_AUDIT.md](FINAL_AUDIT.md).
